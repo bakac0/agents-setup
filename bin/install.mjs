@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {deployConfig} from './deploy-config.mjs';
 import {syncSkills} from './install-skills.mjs';
 import {resolveProfile} from './profile.mjs';
-import {resolveConfigDir, setSerenaIdleTimeout, updateCliJson} from './lib/config.mjs';
+import {normalizePlugins, resolveConfigDir, setSerenaIdleTimeout, updateCliJson} from './lib/config.mjs';
 import {capture, download, npmCommand, run, runScript, setStepName, which} from './lib/proc.mjs';
 
 const state = {
@@ -20,12 +20,6 @@ let profileFlag;
 
 function opencodeListing(kind) {
   return capture('opencode', [kind, 'list']);
-}
-
-function ensurePlugin(name, packageName) {
-  if (!opencodeListing('plugin').toLowerCase().includes(name.toLowerCase())) {
-    run('opencode', ['plugin', 'add', packageName]);
-  }
 }
 
 function ensureMcp(name, args, {update = false} = {}) {
@@ -113,14 +107,12 @@ export const steps = [
     title: 'Install OpenCode plugins',
     run() {
       if (withoutOpenCode()) return;
-      ensurePlugin('superpowers', 'superpowers@git+https://github.com/obra/superpowers.git');
-      ensurePlugin('opencode-plugin-litellm', 'opencode-plugin-litellm@latest');
-      ensurePlugin('plannotator', '@plannotator/opencode@latest');
-      ensurePlugin('opencode-subagent-intervene', 'opencode-subagent-intervene@latest');
-      // Retire competing runtime plugins, but leave their data, configs and Beads CLI untouched.
-      for (const packageName of ['@dietrichgebert/ponytail', '@tarquinen/opencode-dcp', 'opencode-beads']) {
-        if (opencodeListing('plugin').includes(packageName)) run('opencode', ['plugin', 'remove', packageName]);
+      const cliPackages = path.join(state.configDir, 'cli-packages');
+      const jsoncModule = path.join(cliPackages, 'node_modules', 'jsonc-parser');
+      if (!fs.existsSync(jsoncModule)) {
+        run(npmCommand(), ['install', '--prefix', cliPackages, '--no-save', '--package-lock=false', 'jsonc-parser@3.3.1']);
       }
+      normalizePlugins(state.configDir, jsoncModule);
     },
   },
   {

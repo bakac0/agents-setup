@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {createRequire} from 'node:module';
+import {isDeepStrictEqual} from 'node:util';
 
 export function resolveConfigDir() {
   const homeConfig = process.platform === 'win32'
@@ -106,4 +107,126 @@ export function setSerenaIdleTimeout(configDir, jsoncModulePath) {
     }
   }
   process.stdout.write(`Serena idle lifecycle configured in ${file}.\n`);
+}
+
+const retiredPlugins = new Set(['@dietrichgebert/ponytail', '@tarquinen/opencode-dcp', 'opencode-beads']);
+const requiredPlugins = [
+  {identity: 'superpowers', source: 'superpowers@git+https://github.com/obra/superpowers.git'},
+  {identity: 'opencode-plugin-litellm', source: 'opencode-plugin-litellm@latest'},
+  {identity: '@plannotator/opencode', source: '@plannotator/opencode@latest'},
+  {identity: 'opencode-subagent-intervene', source: 'opencode-subagent-intervene@latest'},
+];
+
+function pluginIdentity(entry) {
+  const value = typeof entry === 'string' ? entry : entry?.package;
+  if (typeof value !== 'string') throw Error('Invalid plugin entry; expected a string or package object');
+  const suffix = value.lastIndexOf('@');
+  return suffix > 0 ? value.slice(0, suffix) : value;
+}
+
+function readArrayComments(jsonc, source) {
+  const array = jsonc.findNodeAtLocation(jsonc.parseTree(source), ['plugins']);
+  if (!array?.children) return [];
+  const scanner = jsonc.createScanner(source, false);
+  const comments = [];
+  const end = array.offset + array.length;
+  scanner.setPosition(array.offset);
+  while (scanner.getPosition() < end) {
+    const token = scanner.scan();
+    if (token === 17 || scanner.getTokenOffset() >= end) break;
+    if (token === 12 || token === 13) {
+      const next = array.children.findIndex(child => child.offset > scanner.getTokenOffset());
+      comments.push({index: next < 0 ? array.children.length : next, text: scanner.getTokenValue()});
+    }
+  }
+  return comments;
+}
+
+function restoreArrayComments(jsonc, source, comments, origins) {
+  if (!comments.length) return source;
+  const array = jsonc.findNodeAtLocation(jsonc.parseTree(source), ['plugins']);
+  if (!array?.children) return source;
+  const grouped = new Map();
+  for (const comment of comments) {
+    let target = origins.indexOf(comment.index);
+    if (target < 0) target = origins.findIndex(origin => origin > comment.index);
+    if (target < 0) target = 0;
+    if (!grouped.has(target)) grouped.set(target, []);
+    grouped.get(target).push(comment.text);
+  }
+  const edits = [...grouped].map(([target, texts]) => {
+    const child = array.children[target] || array.children[0];
+    const offset = child ? child.offset : array.offset + 1;
+    const lineStart = source.lastIndexOf('\n', offset - 1) + 1;
+    const leading = child ? source.slice(lineStart, offset) : '';
+    const indent = /^[\t ]*$/.test(leading) ? leading : '  ';
+    return {offset, length: 0, content: texts.map(text => `${text}\n${indent}`).join('')};
+  });
+  return jsonc.applyEdits(source, edits);
+}
+
+export function normalizePlugins(configDir, jsoncModulePath, {log = console.log} = {}) {
+  const jsoncFile = path.join(configDir, 'opencode.jsonc');
+  const jsonFile = path.join(configDir, 'opencode.json');
+  const file = fs.existsSync(jsoncFile) ? jsoncFile : jsonFile;
+  const exists = fs.existsSync(file);
+  const source = exists ? fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '') : '{}\n';
+  const jsonc = createRequire(import.meta.url)(jsoncModulePath);
+  const errors = [];
+  const config = jsonc.parse(source, errors, {allowTrailingComma: true});
+  if (errors.length) throw Error(`Cannot parse ${file}: ${JSON.stringify(errors)}`);
+  if (!config || typeof config !== 'object' || Array.isArray(config)) throw Error(`Invalid config root in ${file}`);
+  const current = config.plugins === undefined ? [] : config.plugins;
+  if (!Array.isArray(current)) throw Error(`Invalid plugins array in ${file}`);
+
+  const required = new Map(requiredPlugins.map(plugin => [plugin.identity, plugin]));
+  const seen = new Map();
+  const normalized = [];
+  const origins = [];
+  for (const [index, entry] of current.entries()) {
+    const identity = pluginIdentity(entry);
+    if (retiredPlugins.has(identity)) {
+      log(`removed plugin ${identity}`);
+      continue;
+    }
+    if (required.has(identity) && seen.has(identity)) {
+      log(`deduplicated plugin ${identity}`);
+      const first = seen.get(identity);
+      if (typeof normalized[first] === 'string' && typeof entry === 'object' && entry.options !== undefined) {
+        normalized[first] = entry;
+      }
+      continue;
+    }
+    if (required.has(identity)) seen.set(identity, normalized.length);
+    normalized.push(entry);
+    origins.push(index);
+  }
+  for (const plugin of requiredPlugins) {
+    if (!seen.has(plugin.identity)) {
+      normalized.push(plugin.source);
+      origins.push(-1);
+    }
+  }
+
+  if (isDeepStrictEqual(current, normalized)) {
+    log('plugins already normalized');
+    return {changed: false, file, plugins: current};
+  }
+  const comments = readArrayComments(jsonc, source);
+  const edits = jsonc.modify(source, ['plugins'], normalized, {
+    formattingOptions: {insertSpaces: true, tabSize: 2, eol: source.includes('\r\n') ? '\r\n' : '\n'},
+  });
+  // Whole-array edits discard internal comments; restore them beside surviving entries.
+  const updated = restoreArrayComments(jsonc, jsonc.applyEdits(source, edits), comments, origins);
+  if (updated !== source) {
+    fs.mkdirSync(configDir, {recursive: true});
+    const temp = `${file}.${process.pid}.tmp`;
+    try {
+      fs.writeFileSync(temp, updated, {flag: 'wx', mode: exists ? fs.statSync(file).mode & 0o777 : 0o600});
+      fs.renameSync(temp, file);
+    } finally {
+      if (fs.existsSync(temp)) fs.unlinkSync(temp);
+    }
+  }
+  return {changed: true, file, plugins: normalized};
 }

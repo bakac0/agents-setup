@@ -5,6 +5,7 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
+import {createRequire} from 'node:module';
 import {steps} from './install.mjs';
 import {updateCliJson} from './lib/config.mjs';
 
@@ -127,6 +128,72 @@ test('prune backs up a managed skill before Vercel removes it', () => {
     const saved = path.join(backups, relative);
     assert.equal(fs.readFileSync(saved, 'utf8'), 'locally modified skill');
     assert.ok(result.stdout.includes(path.dirname(saved)), result.stdout);
+  } finally {
+    fs.rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('normalizePlugins deduplicates, retires and preserves comments, options and unrelated config', async () => {
+  const {normalizePlugins} = await import('./lib/config.mjs');
+  assert.equal(typeof normalizePlugins, 'function');
+  const jsonc = createRequire(import.meta.url)('jsonc-parser');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-plugins-'));
+  try {
+    const file = path.join(dir, 'opencode.jsonc');
+    const source = `{
+  // provider comment survives
+  "provider": {"keep": {"model": "model-a"}},
+  "plugins": [
+    "opencode-plugin-litellm",
+    "opencode-plugin-litellm@latest",
+    "@plannotator/opencode",
+    {"package": "@plannotator/opencode@latest", "options": {"workflow": "plan-agent"}},
+    "opencode-subagent-intervene",
+    "opencode-subagent-intervene@latest",
+    "@dietrichgebert/ponytail@latest",
+    "@tarquinen/opencode-dcp@latest",
+    "opencode-beads@latest",
+    // user plugin comment survives
+    "example/user-plugin@custom",
+    "superpowers@git+https://github.com/obra/superpowers.git"
+  ],
+  "mcp": {"servers": {"keep": {"type": "remote"}}},
+  "experimental": {"keep": true}
+}
+`;
+    fs.writeFileSync(file, source, {mode: 0o640});
+    fs.chmodSync(file, 0o640);
+    const messages = [];
+    const first = normalizePlugins(dir, 'jsonc-parser', {log: message => messages.push(message)});
+    assert.equal(first.changed, true);
+    const updated = fs.readFileSync(file, 'utf8');
+    const document = jsonc.parse(updated);
+    const identities = document.plugins.map(entry => {
+      const value = typeof entry === 'string' ? entry : entry.package;
+      const at = value.lastIndexOf('@');
+      return at > 0 ? value.slice(0, at) : value;
+    });
+    assert.equal(identities.filter(name => name === 'opencode-plugin-litellm').length, 1);
+    assert.equal(identities.filter(name => name === 'opencode-subagent-intervene').length, 1);
+    const plannotator = document.plugins.find(entry => typeof entry === 'object' && entry.package.startsWith('@plannotator/opencode'));
+    assert.deepEqual(plannotator.options, {workflow: 'plan-agent'});
+    for (const retired of ['@dietrichgebert/ponytail', '@tarquinen/opencode-dcp', 'opencode-beads']) {
+      assert.ok(!identities.includes(retired));
+      assert.ok(messages.includes(`removed plugin ${retired}`));
+    }
+    assert.ok(document.plugins.includes('example/user-plugin@custom'));
+    assert.ok(document.plugins.includes('superpowers@git+https://github.com/obra/superpowers.git'));
+    assert.deepEqual(document.provider, {keep: {model: 'model-a'}});
+    assert.deepEqual(document.mcp, {servers: {keep: {type: 'remote'}}});
+    assert.deepEqual(document.experimental, {keep: true});
+    assert.ok(updated.includes('// provider comment survives'));
+    assert.ok(updated.includes('// user plugin comment survives'));
+    assert.equal(fs.statSync(file).mode & 0o777, 0o640);
+
+    const second = normalizePlugins(dir, 'jsonc-parser', {log: message => messages.push(message)});
+    assert.equal(second.changed, false);
+    assert.equal(fs.readFileSync(file, 'utf8'), updated);
+    assert.equal(messages.at(-1), 'plugins already normalized');
   } finally {
     fs.rmSync(dir, {recursive: true, force: true});
   }
