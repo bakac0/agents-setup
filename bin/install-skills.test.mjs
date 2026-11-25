@@ -24,11 +24,11 @@ function fixture(){
 function execute(f,args=[]){return spawnSync(process.execPath,[installer,...args],{encoding:'utf8',env:f.env,cwd:root});}
 function calls(f){return fs.existsSync(f.log)?fs.readFileSync(f.log,'utf8').trim().split('\n'):[];}
 
-test('manifest contains exactly four known skills and correct pinned Vercel version',()=>{
+test('manifest contains the known skills and correct pinned Vercel version',()=>{
   assert.deepEqual(manifest.agents,['opencode','codex']);
   assert.equal(manifest.scope,'global');
   assert.equal(manifest.cli,'skills@1.9.0');
-  assert.deepEqual(manifest.skills.map(s=>s.name).sort(),['better-writing','code-simplifier','drawio','technical-writing'].sort());
+  assert.deepEqual(manifest.skills.map(s=>s.name).sort(),['better-writing','code-simplifier','drawio','i-have-adhd','technical-writing'].sort());
   for(const s of manifest.skills){const args=cliArgs(s,manifest);assert.deepEqual(args.slice(0,3),['--yes','skills@1.9.0','add']);assert.ok(args.includes('--global'));assert.ok(args.includes('opencode'));assert.ok(args.includes('codex'));}
 });
 test('options parse; invalid options rejected',()=>{

@@ -39,7 +39,7 @@ bash bin/install-skills.sh --check
 # PowerShell: use .\bin\install-skills.ps1 with the same arguments
 ```
 
-The manifest contains `code-simplifier`, `better-writing`, `technical-writing` and `drawio`; an optional non-empty `profiles` array limits an entry to `work` or `home`. Migration backs up conflicting entries under `~/.agents/skill-migration-backups/`. Vercel owns downloaded files and lockfiles; the wrapper's `~/.agents/.vercel-skillstack.json` records managed names so pruning never targets unrelated skills. Existing Matt Pocock and Superpowers installations are not modified. Playwright's native skill setup remains separate: `playwright-cli install --skills=agents --global`.
+The manifest contains `code-simplifier`, `better-writing`, `technical-writing`, `drawio` and `i-have-adhd`; an optional non-empty `profiles` array limits an entry to `work` or `home`. Migration backs up conflicting entries under `~/.agents/skill-migration-backups/`. Vercel owns downloaded files and lockfiles; the wrapper's `~/.agents/.vercel-skillstack.json` records managed names so pruning never targets unrelated skills. Existing Matt Pocock and Superpowers installations are not modified. Playwright's native skill setup remains separate: `playwright-cli install --skills=agents --global`.
 
 Per-machine permission toggles are still available with `node bin/skills-toggle.mjs off|on <skill>` and `node bin/skills-toggle.mjs status`; they edit `<config>/skill-toggles.json` and OpenCode permissions, not skill files or Codex permissions.
 

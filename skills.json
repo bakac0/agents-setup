@@ -24,6 +24,11 @@
       "name": "drawio",
       "source": "https://github.com/jgraph/drawio-mcp/tree/main/plugins/claude-code/skills/drawio",
       "skill": "drawio"
+    },
+    {
+      "name": "i-have-adhd",
+      "source": "ayghri/i-have-adhd",
+      "skill": "i-have-adhd"
     }
   ]
 }
