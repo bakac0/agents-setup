@@ -5,6 +5,7 @@ import path from 'node:path';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
+import {DISABLED_BY_DEFAULT} from './lib/skill-policy.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const require=createRequire(import.meta.url);
@@ -16,10 +17,10 @@ function main(){
   if(index>=0){if(!args[index+1]||args[index+1].startsWith('--')){console.error(usage);process.exitCode=2;return;}config=args[index+1];args.splice(index,2);}
   config=path.resolve(config);
   const [action,name]=args;
-  const names=JSON.parse(fs.readFileSync(path.join(root,'skills.json'),'utf8')).skills.map(s=>s.name);
+  const names=[...new Set([...JSON.parse(fs.readFileSync(path.join(root,'skills.json'),'utf8')).skills.map(s=>s.name),...DISABLED_BY_DEFAULT])];
   if(!(action==='status'&&args.length===1||['off','on'].includes(action)&&args.length===2&&names.includes(name))){console.error(usage);process.exitCode=2;return;}
   const stateFile=path.join(config,'skill-toggles.json');
-  const state=fs.existsSync(stateFile)?JSON.parse(fs.readFileSync(stateFile,'utf8')):{disabled:[]};
+  const state=fs.existsSync(stateFile)?JSON.parse(fs.readFileSync(stateFile,'utf8')):{disabled:[],choices:{}};
   if(!Array.isArray(state.disabled)||state.disabled.some(n=>typeof n!=='string'))throw Error('Invalid skill-toggles.json disabled list');
   if(action==='status'){for(const skill of names)console.log(`${skill}: ${state.disabled.includes(skill)?'off':'on'}`);return;}
   let jsonc;
@@ -53,6 +54,7 @@ function main(){
     atomic(file,updated);
   }else if(!fs.existsSync(file))atomic(file,source);
   state.disabled=[...new Set(action==='off'?[...state.disabled,name]:state.disabled.filter(n=>n!==name))].sort();
+  state.choices={...state.choices,[name]:action};
   atomic(stateFile,JSON.stringify(state,null,2)+'\n');
   console.log(`${name}: ${action}`);
 }

@@ -5,9 +5,9 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {createRequire} from 'node:module';
 import {steps} from './install.mjs';
 import {updateCliJson} from './lib/config.mjs';
+import {loadJsonc} from './lib/jsonc.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const expected = [
@@ -15,14 +15,15 @@ const expected = [
   ['profile', 'Resolve profile'],
   ['opencode', 'Check OpenCode'],
   ['playwright', 'Install Playwright CLI'],
+  ['ast-grep', 'Install ast-grep'],
   ['plugins', 'Install OpenCode plugins'],
+  ['ponytail', 'Configure Ponytail'],
   ['mcp-context7', 'Configure Context7 MCP'],
   ['status-line', 'Install status line'],
   ['agents', 'Deploy agents and configuration'],
   ['skills', 'Install and prune skills'],
-  ['python-mcp', 'Install Serena and ProjectMem MCP servers'],
+  ['python-mcp', 'Install Serena MCP server'],
   ['plannotator', 'Install Plannotator'],
-  ['rtk', 'Install RTK'],
   ['finalize', 'Refresh and verify OpenCode'],
 ];
 
@@ -136,8 +137,8 @@ test('prune backs up a managed skill before Vercel removes it', () => {
 test('normalizePlugins deduplicates, retires and preserves comments, options and unrelated config', async () => {
   const {normalizePlugins} = await import('./lib/config.mjs');
   assert.equal(typeof normalizePlugins, 'function');
-  const jsonc = createRequire(import.meta.url)('jsonc-parser');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-plugins-'));
+  const jsonc = loadJsonc({configDir: dir});
   try {
     const file = path.join(dir, 'opencode.jsonc');
     const source = `{
@@ -177,7 +178,8 @@ test('normalizePlugins deduplicates, retires and preserves comments, options and
     assert.equal(identities.filter(name => name === 'opencode-subagent-intervene').length, 1);
     const plannotator = document.plugins.find(entry => typeof entry === 'object' && entry.package.startsWith('@plannotator/opencode'));
     assert.deepEqual(plannotator.options, {workflow: 'plan-agent'});
-    for (const retired of ['@dietrichgebert/ponytail', '@tarquinen/opencode-dcp', 'opencode-beads']) {
+    assert.ok(document.plugins.includes('@dietrichgebert/ponytail@5.3.3'));
+    for (const retired of ['@tarquinen/opencode-dcp', 'opencode-beads']) {
       assert.ok(!identities.includes(retired));
       assert.ok(messages.includes(`removed plugin ${retired}`));
     }
@@ -199,7 +201,232 @@ test('normalizePlugins deduplicates, retires and preserves comments, options and
   }
 });
 
-test('--help prints all 13 plan entries without executing any command', () => {
+test('--with-rtk adds RTK to the otherwise RTK-free plan', () => {
+  for (const withRtk of [false, true]) {
+    const result = spawnSync(process.execPath, [path.join(root, 'bin/install.mjs'), '--help', ...(withRtk ? ['--with-rtk'] : [])], {encoding: 'utf8'});
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(/^\s*\d+\. Install RTK$/m.test(result.stdout), withRtk);
+  }
+});
+
+test('--with-frontend-tools opts into Modern Web Guidance without Graphify', () => {
+  for (const enabled of [false, true]) {
+    const result = spawnSync(process.execPath, [path.join(root, 'bin/install.mjs'), '--help', ...(enabled ? ['--with-frontend-tools'] : [])], {encoding: 'utf8'});
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(/^\s*\d+\. Install Modern Web Guidance$/m.test(result.stdout), enabled);
+    assert.doesNotMatch(result.stdout, /Graphify/i);
+    if (!enabled) assert.match(result.stdout, /Modern Web Guidance skipped:.*--with-frontend-tools/);
+    assert.match(result.stdout, /ast-grep.*optional.*already present/i);
+  }
+});
+
+test('Modern Web Guidance prints the manual command and never spawns its interactive installer', {skip: process.platform === 'win32'}, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mwg-install-'));
+  try {
+    const log = path.join(dir, 'commands.log');
+    fs.writeFileSync(path.join(dir, 'npx'), `#!/bin/sh\nprintf '%s\\n' "$*" >> "$INSTALL_TEST_LOG"\n`, {mode: 0o755});
+    const script = `const {allSteps} = await import(${JSON.stringify(path.join(root, 'bin/install.mjs'))});
+      const step = allSteps.find(step => step.id === 'modern-web-guidance');
+      if (!step?.optional) throw Error('Modern Web Guidance must be optional');
+      await step.run();`;
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+      encoding: 'utf8', env: {...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, INSTALL_TEST_LOG: log},
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), 'Modern Web Guidance skipped: its installer is interactive. Run manually: npx --yes modern-web-guidance install');
+    assert.equal(fs.existsSync(log), false, 'the interactive installer must not be spawned');
+  } finally {fs.rmSync(dir, {recursive: true, force: true});}
+});
+
+test('ast-grep installs an exact npm version, skips either executable, and continues after failure', {skip: process.platform === 'win32'}, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ast-grep-install-'));
+  try {
+    const log = path.join(dir, 'commands.log');
+    const npm = path.join(dir, 'npm');
+    fs.writeFileSync(npm, '#!/bin/sh\nprintf "%s\\n" "$*" >> "$INSTALL_TEST_LOG"\nexit 17\n', {mode: 0o755});
+    const script = `const {steps, runSteps} = await import(${JSON.stringify(path.join(root, 'bin/install.mjs'))});
+      const step = steps.find(step => step.id === 'ast-grep');
+      if (!step?.optional) throw Error('ast-grep must be optional');
+      process.exitCode = await runSteps([step, {title: 'Later step', run() { console.log('later ran'); }}]);`;
+    const execute = () => spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+      encoding: 'utf8', env: {...process.env, PATH: dir, INSTALL_TEST_LOG: log},
+    });
+    const failed = execute();
+    assert.equal(failed.status, 0, failed.stderr);
+    assert.match(failed.stderr, /WARNING:.*ast-grep.*exit code 17.*continuing/);
+    assert.match(failed.stdout, /later ran/);
+    assert.match(fs.readFileSync(log, 'utf8'), /^install -g @ast-grep\/cli@\d+\.\d+\.\d+\n$/);
+    fs.unlinkSync(log);
+    for (const name of ['sg', 'ast-grep']) {
+      const file = path.join(dir, name);
+      fs.writeFileSync(file, '#!/bin/sh\nexit 0\n', {mode: 0o755});
+      const skipped = execute();
+      assert.equal(skipped.status, 0, skipped.stderr);
+      assert.match(skipped.stdout, /ast-grep.*already present/i);
+      assert.equal(fs.existsSync(log), false);
+      fs.unlinkSync(file);
+    }
+  } finally {fs.rmSync(dir, {recursive: true, force: true});}
+});
+
+test('Ponytail initializes lite once and backs up all stale skills without dry-run writes', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pony-install-'));
+  try {
+    const config = path.join(dir, 'xdg', 'opencode');
+    const roots = [path.join(config, 'skills'), path.join(dir, '.config', 'opencode', 'skills'), path.join(dir, '.agents', 'skills'), path.join(dir, '.codex', 'skills')];
+    for (const [index, root] of roots.entries()) {
+      fs.mkdirSync(path.join(root, 'ponytail'), {recursive: true});
+      fs.writeFileSync(path.join(root, 'ponytail', 'SKILL.md'), `personal ${index}`);
+    }
+    const script = `const {configurePonytail} = await import(${JSON.stringify(path.join(root, 'bin/install.mjs'))}); configurePonytail({configDir: ${JSON.stringify(config)}, dryRun: process.env.PONYTAIL_TEST_DRY === '1'});`;
+    const run = dry => spawnSync(process.execPath, ['--input-type=module', '-e', script], {encoding: 'utf8', env: {...process.env, HOME: dir, XDG_CONFIG_HOME: path.join(dir, 'xdg'), PONYTAIL_TEST_DRY: dry ? '1' : '0'}});
+    const preview = run(true);
+    assert.equal(preview.status, 0, preview.stderr);
+    assert.match(preview.stdout, /DRY RUN:.*write/);
+    assert.ok(preview.stdout.includes(path.join(config, '.ponytail-active')));
+    assert.equal(fs.existsSync(path.join(dir, '.config', 'ponytail')), false);
+    for (const root of roots) assert.ok(fs.existsSync(path.join(root, 'ponytail', 'SKILL.md')));
+    const first = run(false);
+    assert.equal(first.status, 0, first.stderr);
+    const file = path.join(dir, '.config', 'ponytail', 'config.json');
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), {defaultMode: 'lite'});
+    for (const root of roots) assert.equal(fs.existsSync(path.join(root, 'ponytail')), false);
+    const backup = path.join(config, 'stack-backups');
+    const saved = fs.readdirSync(backup, {recursive: true}).filter(name => name.endsWith('SKILL.md'));
+    assert.equal(saved.length, 4);
+    assert.deepEqual(saved.map(name => fs.readFileSync(path.join(backup, name), 'utf8')).sort(), ['personal 0', 'personal 1', 'personal 2', 'personal 3']);
+    fs.writeFileSync(file, '{"defaultMode":"full"}\n');
+    assert.equal(run(false).status, 0);
+    assert.equal(fs.readFileSync(file, 'utf8'), '{"defaultMode":"full"}\n');
+  } finally {fs.rmSync(dir, {recursive: true, force: true});}
+});
+
+test('resolved plugin list versions merge into deployment state', async () => {
+  const {recordPluginVersions} = await import('./lib/config.mjs');
+  const state = {schemaVersion: 1, managedAgents: ['personal.md'], plugins: {personal: '1.0.0'}};
+  const result = recordPluginVersions(state, 'ID  VERSION  SOURCE\nponytail  5.3.3  @dietrichgebert/ponytail@5.3.3\n-  local  /personal/plugin\n');
+  assert.deepEqual(result, {...state, plugins: {personal: '1.0.0', ponytail: '5.3.3'}});
+});
+
+test('--dry-run prints mutating commands and only executes read-only OpenCode checks', {skip: process.platform === 'win32'}, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-install-dry-run-'));
+  try {
+    const fakeBin = path.join(dir, 'bin');
+    const config = path.join(dir, 'config');
+    const log = path.join(dir, 'commands.log');
+    fs.mkdirSync(fakeBin);
+    const fake = `#!/bin/sh
+name=\${0##*/}
+printf '%s %s\\n' "$name" "$*" >> "$INSTALL_TEST_LOG"
+if [ "$name" = opencode ] && [ "$1" = --version ]; then echo 2.2.5; fi
+`;
+    for (const name of ['node', 'npm', 'git', 'opencode', 'curl', 'npx']) {
+      fs.writeFileSync(path.join(fakeBin, name), fake, {mode: 0o755});
+    }
+    for (const enabled of [false, true]) {
+      const result = spawnSync(process.execPath, [path.join(root, 'bin/install.mjs'), '--profile', 'work', '--dry-run', ...(enabled ? ['--with-frontend-tools'] : [])], {
+        encoding: 'utf8',
+        env: {...process.env, PATH: fakeBin, HOME: dir, OPENCODE_CONFIG_DIR: config, INSTALL_TEST_LOG: log},
+      });
+      assert.equal(result.status, 0, result.stderr + result.stdout);
+      assert.match(result.stdout, /DRY RUN: npm install/);
+      assert.match(result.stdout, /DRY RUN:.*write/i);
+      assert.match(result.stdout, /DRY RUN: npx /);
+      assert.equal(result.stdout.includes('Modern Web Guidance skipped: its installer is interactive. Run manually: npx --yes modern-web-guidance install'), enabled);
+      assert.equal(fs.existsSync(config), false);
+      const commands = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : [];
+      assert.ok(commands.every(line => /^opencode (?:--version|models|plugin list|mcp list)$/.test(line)), commands.join('\n'));
+      assert.ok(!commands.some(line => line.startsWith('npx ')), commands.join('\n'));
+    }
+  } finally {
+    fs.rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+const upgradeFixture = dir => {
+  const config = path.join(dir, 'config');
+  const agentsDir = path.join(config, 'agents');
+  const fakeBin = path.join(dir, 'bin');
+  fs.mkdirSync(agentsDir, {recursive: true});
+  fs.mkdirSync(fakeBin);
+  fs.writeFileSync(path.join(fakeBin, 'opencode'), '#!/bin/sh\nif [ "$1" = --version ]; then echo 2.2.5; fi\n', {mode: 0o755});
+  const current = JSON.parse(fs.readFileSync(path.join(root, 'myagents/roles.json'), 'utf8')).roles.map(role => `${role.name}.md`);
+  const legacy = ['builder-expert.md', 'reviewer-fast.md', 'tester.md', 'repo-scout.md'];
+  for (const name of [...current, ...legacy]) fs.writeFileSync(path.join(agentsDir, name), `user content for ${name}\n`);
+  return {config, agentsDir, fakeBin, current, legacy};
+};
+
+const baseEnv = (dir, fakeBin) => {
+  const env = {...process.env, PATH: `${fakeBin}${path.delimiter}${process.env.PATH}`, HOME: dir, AGENT_STACK_PROFILE: 'work'};
+  delete env.OPENCODE_CONFIG_DIR;
+  return env;
+};
+
+test('install upgrade adopts unmanaged agents and prunes retired agents with backups', {skip: process.platform === 'win32'}, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-install-upgrade-'));
+  try {
+    const {config, agentsDir, fakeBin, current, legacy} = upgradeFixture(dir);
+    const script = `const {steps} = await import(${JSON.stringify(path.join(root, 'bin/install.mjs'))});
+      await steps.find(step => step.id === 'opencode').run();
+      await steps.find(step => step.id === 'agents').run();`;
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+      encoding: 'utf8', env: {...baseEnv(dir, fakeBin), OPENCODE_CONFIG_DIR: config},
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Adopting existing agent files \(backed up first\) and removing retired agents \(backed up\)\./);
+    const names = fs.readdirSync(agentsDir).filter(name => name.endsWith('.md')).sort();
+    assert.deepEqual(names, [...current].sort());
+    const backups = path.join(config, 'stack-backups');
+    const stamps = fs.readdirSync(backups);
+    assert.equal(stamps.length, 1);
+    for (const name of [...current, ...legacy]) {
+      assert.equal(fs.readFileSync(path.join(backups, stamps[0], 'agents', name), 'utf8'), `user content for ${name}\n`, name);
+    }
+  } finally {
+    fs.rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('install dry-run previews adopt and prune without writing or creating a backup', {skip: process.platform === 'win32'}, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-install-upgrade-dry-'));
+  try {
+    const {config, agentsDir, fakeBin, current, legacy} = upgradeFixture(dir);
+    const before = fs.readdirSync(agentsDir, {recursive: true}).sort();
+    const result = spawnSync(process.execPath, [path.join(root, 'bin/install.mjs'), '--profile', 'work', '--dry-run'], {
+      encoding: 'utf8', env: {...baseEnv(dir, fakeBin), OPENCODE_CONFIG_DIR: config},
+    });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.match(result.stdout, /Adopting existing agent files \(backed up first\) and removing retired agents \(backed up\)\./);
+    for (const name of current) assert.match(result.stdout, new RegExp(`DRY RUN: adopt unmanaged agent ${name.replace('.', '\\.')}`));
+    for (const name of legacy) assert.match(result.stdout, new RegExp(`DRY RUN: prune legacy agent .*${name.replace('.', '\\.')}`));
+    assert.deepEqual(fs.readdirSync(agentsDir, {recursive: true}).sort(), before);
+    for (const name of [...current, ...legacy]) assert.equal(fs.readFileSync(path.join(agentsDir, name), 'utf8'), `user content for ${name}\n`);
+    assert.equal(fs.existsSync(path.join(config, 'stack-backups')), false);
+  } finally {
+    fs.rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('direct deploy-config on an upgraded fixture still refuses without flags', {skip: process.platform === 'win32'}, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-install-strict-'));
+  try {
+    const {config, agentsDir, current, legacy} = upgradeFixture(dir);
+    const before = fs.readdirSync(agentsDir, {recursive: true}).sort();
+    const result = spawnSync(process.execPath, [path.join(root, 'bin/deploy-config.mjs'), '--config-dir', config, '--profile', 'work'], {
+      encoding: 'utf8', env: baseEnv(dir, path.join(dir, 'bin')),
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /analyst\.md/);
+    assert.match(result.stderr, /rerun with --adopt/);
+    assert.deepEqual(fs.readdirSync(agentsDir, {recursive: true}).sort(), before);
+    for (const name of [...current, ...legacy]) assert.equal(fs.readFileSync(path.join(agentsDir, name), 'utf8'), `user content for ${name}\n`);
+    assert.equal(fs.existsSync(path.join(config, 'stack-backups')), false);
+  } finally {
+    fs.rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('--help prints all 14 default plan entries without executing any command', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-install-help-'));
   try {
     const fakeBin = path.join(dir, 'bin');
@@ -221,7 +448,7 @@ test('--help prints all 13 plan entries without executing any command', () => {
     assert.equal(result.status, 0, result.stderr);
     assert.equal(fs.existsSync(log), false, 'help must not invoke an external command');
     const planLines = result.stdout.split('\n').filter(line => /^\s*\d+\. /.test(line));
-    assert.equal(planLines.length, 13, result.stdout);
+    assert.equal(planLines.length, 14, result.stdout);
     for (const [, title] of expected) assert.ok(result.stdout.includes(title), `missing plan title: ${title}`);
     assert.equal(fs.existsSync(path.join(dir, 'config')), false, 'help must not create configuration');
   } finally {

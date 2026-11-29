@@ -4,23 +4,22 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {test} from 'node:test';
-import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
+import {loadJsonc} from './lib/jsonc.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const require=createRequire(import.meta.url);
 const run=(dir,args)=>spawnSync(process.execPath,[path.join(root,'bin/skills-toggle.mjs'),...args,'--config-dir',dir],{encoding:'utf8'});
 test('off/status/on preserves JSONC, unrelated permissions, and one original backup',()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'skill-toggle-'));try{
     const file=path.join(dir,'opencode.jsonc');
     const original='// Keep this header\n{\n  "model": "personal", // keep model\n  "permissions": [\n    { "action": "shell", "resource": "*", "effect": "ask" },\n    { "action": "skill", "resource": "personal", "effect": "deny" },\n    { "action": "skill", "resource": "drawio", "effect": "allow" },\n  ],\n  "unrelated": { "spacing" : true }\n}\n';
     fs.writeFileSync(file,original);
-    const jsonc=require('jsonc-parser');
+    const jsonc=loadJsonc({configDir:dir});
     const off=run(dir,['off','drawio']);assert.equal(off.status,0,off.stderr);
     const text=fs.readFileSync(file,'utf8');const doc=jsonc.parse(text);
     assert.equal(doc.permissions.filter(p=>p.action==='skill'&&p.resource==='drawio'&&p.effect==='deny').length,1);
     for(const literal of ['// Keep this header','// keep model','"unrelated": { "spacing" : true }'])assert.ok(text.includes(literal),literal);
     assert.deepEqual(doc.permissions.slice(0,-1),jsonc.parse(original).permissions);
-    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir,'skill-toggles.json'),'utf8')),{disabled:['drawio']});
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir,'skill-toggles.json'),'utf8')),{disabled:['drawio'],choices:{drawio:'off'}});
     assert.match(run(dir,['status']).stdout,/drawio: off/);
     assert.equal(run(dir,['off','drawio']).status,0);assert.equal(fs.readFileSync(file,'utf8'),text);
     assert.equal(run(dir,['on','drawio']).status,0);const restored=jsonc.parse(fs.readFileSync(file,'utf8'));assert.deepEqual(restored.permissions,jsonc.parse(original).permissions);

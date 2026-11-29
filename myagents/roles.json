@@ -1,0 +1,1327 @@
+{
+  "schemaVersion": 1,
+  "permissionSets": {
+    "orchestrator": [
+      {
+        "action": "read",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "skill",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "execute",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "edit",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "git status*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git diff*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git log*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git show*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "rg *",
+        "effect": "allow"
+      },
+      {
+        "action": "external_directory",
+        "resource": "*",
+        "effect": "ask"
+      },
+      {
+        "action": "subagent",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "subagent",
+        "resource": "planner",
+        "effect": "allow"
+      },
+      {
+        "action": "subagent",
+        "resource": "planner-hard",
+        "effect": "allow"
+      },
+      {
+        "action": "subagent",
+        "resource": "builder-simple",
+        "effect": "allow"
+      },
+      {
+        "action": "subagent",
+        "resource": "builder-medium",
+        "effect": "allow"
+      },
+      {
+        "action": "subagent",
+        "resource": "builder-hard",
+        "effect": "allow"
+      },
+      {
+        "action": "subagent",
+        "resource": "reviewer",
+        "effect": "allow"
+      },
+      {
+        "action": "subagent",
+        "resource": "reviewer-independent",
+        "effect": "allow"
+      },
+      {
+        "action": "subagent",
+        "resource": "research",
+        "effect": "allow"
+      },
+      {
+        "action": "subagent",
+        "resource": "analyst",
+        "effect": "allow"
+      },
+      {
+        "action": "subagent",
+        "resource": "vision",
+        "effect": "allow"
+      },
+      {
+        "action": "subagent",
+        "resource": "vision-second-opinion",
+        "effect": "allow"
+      },
+      {
+        "action": "subagent",
+        "resource": "workflow",
+        "effect": "allow"
+      },
+      {
+        "action": "subagent",
+        "resource": "git-manager",
+        "effect": "allow"
+      },
+      {
+        "action": "read",
+        "resource": "*.env*",
+        "effect": "deny"
+      }
+    ],
+    "planner": [
+      {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+      },
+      {
+        "action": "read",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "glob",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "grep",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "list",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "lsp",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "skill",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "edit",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "rg *",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git status*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git diff*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git log*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git show*",
+        "effect": "allow"
+      },
+      {
+        "action": "execute",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "subagent",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "external_directory",
+        "resource": "*",
+        "effect": "ask"
+      },
+      {
+        "action": "read",
+        "resource": "*.env*",
+        "effect": "deny"
+      }
+    ],
+    "builder": [
+      {
+        "action": "read",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "read",
+        "resource": "*.env*",
+        "effect": "allow"
+      },
+      {
+        "action": "read",
+        "resource": "*.env.example",
+        "effect": "allow"
+      },
+      {
+        "action": "edit",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "skill",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "execute",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "subagent",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "external_directory",
+        "resource": "*",
+        "effect": "ask"
+      },
+      {
+        "action": "shell",
+        "resource": "*",
+        "effect": "ask"
+      },
+      {
+        "action": "shell",
+        "resource": "git status*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git diff*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git show*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "rg *",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git grep*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "pytest*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "python -m pytest*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "npm test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "npm run test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "npm run lint*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "npm run build*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "npm run typecheck*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "pnpm test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "pnpm run test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "pnpm lint*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "pnpm run lint*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "pnpm build*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "pnpm run build*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "pnpm typecheck*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "pnpm run typecheck*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "yarn test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "yarn lint*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "yarn build*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "yarn typecheck*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "go test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "go build*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "cargo test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "cargo clippy*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "cargo build*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "dotnet test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "dotnet build*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "mvn test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "mvn package*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "mvn verify*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "gradle test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "gradle build*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "node --test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "node bin/*.test.mjs",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "node bin/test.mjs",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "node bin/doctor.mjs*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "node bin/deploy-config.mjs*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "node bin/install.mjs --help*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "node bin/install.mjs --dry-run*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "tsc*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "eslint *",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "ruff *",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git push*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "git reset --hard*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "git clean*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "sudo *",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "rm -rf*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "curl *|*sh*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "wget *|*sh*",
+        "effect": "deny"
+      }
+    ],
+    "reviewer": [
+      {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+      },
+      {
+        "action": "read",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "glob",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "grep",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "list",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "lsp",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "skill",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "edit",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "git log*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git status*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git diff*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git show*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "rg *",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git grep*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "pytest*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "python -m pytest*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "npm test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "npm run test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "npm run lint*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "npm run build*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "npm run typecheck*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "pnpm test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "pnpm run test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "pnpm lint*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "pnpm run lint*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "pnpm build*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "pnpm run build*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "pnpm typecheck*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "pnpm run typecheck*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "yarn test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "yarn lint*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "yarn build*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "yarn typecheck*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "go test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "go build*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "cargo test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "cargo clippy*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "cargo build*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "dotnet test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "dotnet build*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "mvn test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "mvn package*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "mvn verify*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "gradle test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "gradle build*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "node --test*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "node bin/*.test.mjs",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "node bin/test.mjs*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "node bin/doctor.mjs*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "node bin/deploy-config.mjs*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "node bin/install.mjs --help*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "node bin/install.mjs --dry-run*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "tsc*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "eslint *",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "ruff *",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git push*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "git reset --hard*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "git clean*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "sudo *",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "rm -rf*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "curl *|*sh*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "wget *|*sh*",
+        "effect": "deny"
+      },
+      {
+        "action": "execute",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "subagent",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "external_directory",
+        "resource": "*",
+        "effect": "ask"
+      },
+      {
+        "action": "read",
+        "resource": "*.env*",
+        "effect": "deny"
+      }
+    ],
+    "research": [
+      {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+      },
+      {
+        "action": "read",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "glob",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "grep",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "list",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "lsp",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "skill",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "edit",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "rg *",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git grep*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "ls *",
+        "effect": "allow"
+      },
+      {
+        "action": "execute",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "subagent",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "external_directory",
+        "resource": "*",
+        "effect": "ask"
+      },
+      {
+        "action": "read",
+        "resource": "*.env*",
+        "effect": "deny"
+      },
+      {
+        "action": "webfetch",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "websearch",
+        "resource": "*",
+        "effect": "allow"
+      }
+    ],
+    "read-only": [
+      {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+      },
+      {
+        "action": "read",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "glob",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "grep",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "list",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "lsp",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "skill",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "edit",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "rg *",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git grep*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "ls *",
+        "effect": "allow"
+      },
+      {
+        "action": "execute",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "subagent",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "external_directory",
+        "resource": "*",
+        "effect": "ask"
+      },
+      {
+        "action": "read",
+        "resource": "*.env*",
+        "effect": "deny"
+      }
+    ],
+    "workflow": [
+      {
+        "action": "*",
+        "resource": "*",
+        "effect": "ask"
+      },
+      {
+        "action": "read",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "glob",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "grep",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "list",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "lsp",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "skill",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "edit",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "execute",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "subagent",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "external_directory",
+        "resource": "*",
+        "effect": "ask"
+      },
+      {
+        "action": "read",
+        "resource": "*.env*",
+        "effect": "deny"
+      }
+    ],
+    "git": [
+      {
+        "action": "read",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "skill",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "edit",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "execute",
+        "resource": "*",
+        "effect": "allow"
+      },
+      {
+        "action": "subagent",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "external_directory",
+        "resource": "*",
+        "effect": "ask"
+      },
+      {
+        "action": "shell",
+        "resource": "*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "git add*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git commit*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git branch*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git log*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git diff*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git status*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git show*",
+        "effect": "allow"
+      },
+      {
+        "action": "shell",
+        "resource": "git push*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "git reset --hard*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "git clean*",
+        "effect": "deny"
+      },
+      {
+        "action": "shell",
+        "resource": "git rebase -i*",
+        "effect": "deny"
+      },
+      {
+        "action": "read",
+        "resource": "*.env*",
+        "effect": "deny"
+      }
+    ]
+  },
+  "roles": [
+    {
+      "name": "orchestrator",
+      "description": "Efficient primary dispatcher; triages tasks, delegates all substantive work, coordinates planning, review and verification.",
+      "mode": "primary",
+      "steps": 54,
+      "permissions": "orchestrator",
+      "body": "orchestrator.md"
+    },
+    {
+      "name": "planner",
+      "description": "Read-only technical planner for complex changes; returns READY / NEEDS_INFO / BLOCKED to Orchestrator.",
+      "mode": "subagent",
+      "steps": 24,
+      "permissions": "planner",
+      "body": "planner.md"
+    },
+    {
+      "name": "planner-hard",
+      "description": "High-risk cross-system technical planner; returns READY / NEEDS_INFO / BLOCKED to Orchestrator.",
+      "mode": "subagent",
+      "permissions": "planner",
+      "body": "planner.md"
+    },
+    {
+      "name": "builder-simple",
+      "description": "Scoped one-file or otherwise isolated low-risk code fixes, tests and documentation.",
+      "mode": "subagent",
+      "steps": 20,
+      "permissions": "builder",
+      "body": "builder.md"
+    },
+    {
+      "name": "builder-medium",
+      "description": "Normal multi-file implementation, APIs, refactors and compact reasoning-heavy engineering tasks.",
+      "mode": "subagent",
+      "steps": 38,
+      "permissions": "builder",
+      "body": "builder.md"
+    },
+    {
+      "name": "builder-hard",
+      "description": "Long-horizon cross-module implementation, migrations and complex debugging after plan approval.",
+      "mode": "subagent",
+      "steps": 55,
+      "permissions": "builder",
+      "body": "builder.md"
+    },
+    {
+      "name": "reviewer",
+      "description": "Thorough read-only evidence-based code review when implementation used a different model.",
+      "mode": "subagent",
+      "steps": 27,
+      "permissions": "reviewer",
+      "body": "reviewer.md"
+    },
+    {
+      "name": "reviewer-independent",
+      "description": "Separate read-only review for same-model, complex or high-risk changes and second opinions.",
+      "mode": "subagent",
+      "steps": 26,
+      "permissions": "reviewer",
+      "body": "reviewer.md"
+    },
+    {
+      "name": "research",
+      "description": "Read-only repository, documentation and web research with compact source-linked evidence.",
+      "mode": "subagent",
+      "steps": 27,
+      "permissions": "research",
+      "body": "research.md"
+    },
+    {
+      "name": "analyst",
+      "description": "Read-only extraction of requirements, decisions and backlog from Slack/Jira/Confluence with citations.",
+      "mode": "subagent",
+      "steps": 40,
+      "permissions": "read-only",
+      "body": "analyst.md"
+    },
+    {
+      "name": "vision",
+      "description": "Read-only screenshot, diagram and UI analysis with visible evidence and uncertainty.",
+      "mode": "subagent",
+      "steps": 18,
+      "permissions": "read-only",
+      "body": "vision.md"
+    },
+    {
+      "name": "vision-second-opinion",
+      "description": "Second-opinion visual analysis for complex screenshots, diagrams, tables and unreadable details.",
+      "mode": "subagent",
+      "permissions": "read-only",
+      "body": "vision.md"
+    },
+    {
+      "name": "workflow",
+      "description": "Scoped repeated authorized SaaS operations; read-only by default with explicit mutation authorization.",
+      "mode": "subagent",
+      "steps": 34,
+      "permissions": "workflow",
+      "body": "workflow.md"
+    },
+    {
+      "name": "git-manager",
+      "description": "Local Git branches, staging and Conventional Commits within an explicit command allowlist.",
+      "mode": "subagent",
+      "permissions": "git",
+      "body": "git-manager.md"
+    }
+  ]
+}

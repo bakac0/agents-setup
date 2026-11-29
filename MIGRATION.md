@@ -1,0 +1,87 @@
+# Migration guide
+
+This revision replaces the previous flat agent set with generated configuration, ownership-tracked deployment and read-only diagnostics. Start with the [README installation preview](README.md#install-or-update); inspect changes before applying them to the server used by OpenChamber. Nothing here claims Windows or live plugin activation has been verified.
+
+## Roster: 18 → 14
+
+The canonical names are in [`myagents/roles.json`](myagents/roles.json). Update saved dispatch targets and personal instructions using this mapping:
+
+| Previous role(s) | Current role(s) | Change |
+|---|---|---|
+| `orchestrator` | `orchestrator` | Single routing authority; no self-dispatch |
+| `planner`, `planner-hard` | Same names | Shared body, separate assignments |
+| `builder-simple`, `builder-medium`, `builder-hard` | Same names | Shared body, scoped complexity tiers |
+| `builder-expert` | `builder-hard` | Exceptional work folds into the hard tier |
+| `reviewer`, `reviewer-independent` | Same names | Shared body, separate review assignments |
+| `reviewer-fast` | `reviewer` | Removed fast tier |
+| `tester` | `reviewer` | Reviewers run checks; Builders also verify their work |
+| `repo-scout` | `research` | Repository mapping moves to research |
+| `research` | `research` | Retains documentation and primary-source research |
+| `analyst`, `vision`, `vision-second-opinion`, `workflow`, `git-manager` | Same names | Distinct scopes retained |
+
+Model IDs are not copied into documentation. Read `profiles/work.json` or `profiles/home.json`, including `translator.model`. Doctor validates coverage and optionally checks catalog presence; it does not print per-role effective assignments or prove inference works.
+
+## Agent sources and ownership
+
+| Before | Now |
+|---|---|
+| Hand-maintained flat `myagents/*.md` | `myagents/roles.json`, `myagents/body/*.md`, `myagents/partials/*.md` |
+| Repeated agent policy and permission blocks | Shared sources rendered by `bin/lib/agents.mjs` at deployment |
+| Every unlisted deployed Markdown agent moved aside | Only previously recorded managed filenames can be pruned |
+| No deployment ownership ledger | `<config>/stack-state.json` records managed agents and resolved plugin versions |
+
+Unlisted user agents are preserved. Do not delete the state file to force pruning. Existing unmanaged global instructions are preserved outside the managed policy block; review them for conflicting old rules.
+
+Preview deployment alone with `node bin/deploy-config.mjs --dry-run --profile work`. `--agents-dir DIR` selects an alternative source tree with the same roles/body/partials layout; it does not select the destination agent directory. `--config-dir DIR` selects the target configuration.
+
+When upgrading an existing installation, the normal installer (`bash bin/install-all.sh --profile <profile>`) adopts the deployed agent files and removes the four retired agents (`builder-expert`, `reviewer-fast`, `tester`, `repo-scout`). Replaced and removed files are backed up first to `<config>/stack-backups/<timestamp>-<pid>/agents/`. The standalone `node bin/deploy-config.mjs --profile <profile> --adopt --prune-legacy` form does the same for manual control; without both flags the command keeps the strict default and refuses unmanaged collisions. `<config>` follows `OPENCODE_CONFIG_DIR`, then `$XDG_CONFIG_HOME/opencode`, then `~/.config/opencode`; keep the directory name as the restore stamp.
+
+## Translator
+
+Translation now **fails open**: timeout, model error, invalid output or literal corruption admits the original prompt and emits a reason-code diagnostic without user text. The only generation path is stateless `ctx.generate.text`; there is no temporary-session fallback or second model request. Identical inputs can use a bounded per-session cache.
+
+The active profile supplies `translator.model`. Deployment writes `<config>/plugins/translate-to-english/config.json`, backing up changed settings instead of preserving the previous file unchanged. The default detector skips English/code-only input; this is not a general language detector. Literal masking and attachment preservation have unit coverage, not live-server end-to-end proof.
+
+## Plugins and tools
+
+| Component | Migration |
+|---|---|
+| Ponytail | Reverses retirement: pinned native plugin, no duplicate skill; stale skill directories move to backups |
+| Ponytail mode | Creates `lite` default only when config is absent; `/ponytail` changes one global mode shared across sessions and agents |
+| RTK | Removed from the OpenCode path because the V2 hook is unsupported; installer `--with-rtk` is for Codex only |
+| context-mode | Remains opt-in and local-only; never enable the paid Gateway; review index retention risks |
+| ast-grep | Optional default CLI installation, skipped if `sg` or `ast-grep` already exists; local structural-search guidance added |
+| Skills | Manifest includes `retro` and `pr`; `subagent-driven-development` and `implement-spec` are disabled dispatch procedures |
+| Doctor | `node bin/doctor.mjs` adds read-only local/runtime diagnostics; `--offline` omits runtime probes |
+
+Explicit skill-toggle choices and legacy toggle files are preserved. Use the [standalone skill wrappers](README.md#skills) when resolving legacy install conflicts. Ordinary skills remain Vercel-owned; local adaptations do not replace upstream package managers.
+
+## Rollback
+
+`<config>` follows `OPENCODE_CONFIG_DIR`, then `$XDG_CONFIG_HOME/opencode`, then `~/.config/opencode`. Deployment creates `<config>/stack-backups/<timestamp>-<pid>/` before writes and saves replaced files at matching relative paths. Keep the actual directory name as the restore stamp.
+
+```bash
+node bin/deploy-config.mjs --restore <stamp> --dry-run
+node bin/deploy-config.mjs --restore <stamp>
+```
+
+Replace `<stamp>` before running; add `--config-dir DIR` when restoring a non-default target. Restore copies saved files back and removes restored agent names from the managed list in `stack-state.json`. It is **not a full transaction rollback**: it does not remove newly introduced files, uninstall packages, reverse every installer step, or restore a previous ownership ledger. Inspect the preview and run Doctor afterward.
+
+Plugin source pins live in `bin/lib/config.mjs`; available resolved versions are recorded in `stack-state.json` after refresh. Preserve those records before another update. Restoring deployment files alone does not roll back native plugin installations; use the recorded versions and the plugin manager after reviewing the desired package. Floating plugin sources are not reproducible without an observed version.
+
+To disable translation without removing its plugin, set `enabled` to `false` in `<config>/plugins/translate-to-english/config.json` (`translator.enabled:false` conceptually), then restart/reload as required by the host. Deployment writes this generated file again, so recheck the setting after an update. A previous translator config may also be present in the chosen backup.
+
+## Codex
+
+Ponytail for Codex is separate from the OpenCode plugin installation. In Codex, add the marketplace and plugin:
+
+```text
+codex plugin marketplace add DietrichGebert/ponytail
+codex plugin add ponytail@ponytail
+```
+
+Then open `/hooks` interactively and **trust both lifecycle hooks**. This human trust step is not automated or verified by this repository. Shared rules and ordinary skills do not transfer OpenCode agent frontmatter, translator hooks or OpenCode permission toggles into Codex.
+
+## Verification boundary
+
+Use `npm test` for offline regression coverage and Doctor against the actual target config. The CI matrix is declared, not evidence of successful Windows execution. Live plugin activation, authenticated translation, Codex hook trust, RTK rewriting and optional context-mode integration remain **UNVERIFIED** until checked on the target environment.

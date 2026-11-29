@@ -161,7 +161,7 @@ function backupSkill(name, paths, backupRoot) {
 }
 
 export function runCLI(args, {dryRun = false, env = process.env} = {}) {
-  if (dryRun) {say(`npx ${args.join(' ')}`); return;}
+  if (dryRun) {say(`DRY RUN: npx ${args.join(' ')}`); return;}
   const invocation = npxInvocation(args);
   try {
     run(invocation.command, invocation.args, {env, cwd: repoRoot});

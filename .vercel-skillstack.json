@@ -1,6 +1,9 @@
 {
   "schemaVersion": 1,
   "names": [
+    "code-simplifier",
+    "retro",
+    "pr",
     "better-writing",
     "technical-writing",
     "drawio",

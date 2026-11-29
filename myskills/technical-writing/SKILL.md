@@ -1,6 +1,6 @@
 ---
 name: technical-writing
-description: Write and review accurate developer documentation, READMEs, runbooks, API references, RFCs, and technical explanations. Use when documentation is requested or changed as part of a development task. Apply the project's rules and keep agent-internal notes in .projectmem/.
+description: Write and review accurate developer documentation, READMEs, runbooks, API references, RFCs, and technical explanations. Use when documentation is requested or changed as part of a development task. Apply the project's rules and keep agent-internal notes out of version control.
 ---
 
 # Technical writing
@@ -42,11 +42,11 @@ Do not turn every brief task into a formal plan or require approval of an outlin
 - Do not change implementation code just to make existing documentation appear true without explicit task scope.
 - Prefer a focused update to an existing page over creating several near-duplicate pages.
 
-## ProjectMem routing
+## Documentation routing
 
 - `docs/`, `README.md`, and user-facing pages are for product documentation.
-- Internal plans, drafts, troubleshooting attempts, agent research, handoffs, and temporary diagram exports belong under `.projectmem/` according to the repository's `AGENTS.md`.
-- Durable internal design decisions and documentation for agents can live in `.projectmem/knowledge/` or `.projectmem/work/<feature>/`; publish into `docs/` only when the material is ready for its human audience.
-- When no project repository exists, use the user's requested output path; do not create `.projectmem/` in an unrelated directory.
+- Internal plans, drafts, troubleshooting attempts, agent research, handoffs, and temporary diagram exports are disposable: keep them out of version control according to the repository's `AGENTS.md`.
+- Durable design decisions and documentation meant for humans belong in the project's `docs/`.
+- When no project repository exists, use the user's requested output path; do not create note or scratch directories in an unrelated directory.
 
-Reference inspiration: Cursor pstack `technical-writing` (MIT, Lauren Tan, 2026). This version is intentionally shorter and tailored to OpenCode/Codex and ProjectMem.
+Reference inspiration: Cursor pstack `technical-writing` (MIT, Lauren Tan, 2026). This version is intentionally shorter and tailored to OpenCode/Codex.

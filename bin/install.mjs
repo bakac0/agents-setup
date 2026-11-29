@@ -6,8 +6,10 @@ import {pathToFileURL} from 'node:url';
 import {deployConfig} from './deploy-config.mjs';
 import {syncSkills} from './install-skills.mjs';
 import {resolveProfile} from './profile.mjs';
-import {normalizePlugins, resolveConfigDir, setSerenaIdleTimeout, updateCliJson} from './lib/config.mjs';
-import {capture, download, npmCommand, run, runScript, setStepName, which} from './lib/proc.mjs';
+import {backupDir, normalizePlugins, recordPluginVersions, resolveConfigDir, setSerenaIdleTimeout, updateCliJson} from './lib/config.mjs';
+import {readState, writeState} from './lib/state.mjs';
+import {applySkillPolicy} from './lib/skill-policy.mjs';
+import {capture, download as downloadFile, npmCommand, run as runProcess, runScript as runProcessScript, setStepName, which} from './lib/proc.mjs';
 
 const state = {
   configDir: resolveConfigDir(),
@@ -15,8 +17,36 @@ const state = {
   hasOpenCode: false,
   uv: null,
   workDir: null,
+  dryRun: false,
 };
 let profileFlag;
+
+function run(command, args = [], options = {}) {
+  if (state.dryRun) {
+    console.log(`DRY RUN: ${[command, ...args].join(' ')}`);
+    return true;
+  }
+  return runProcess(command, args, options);
+}
+
+function runScript(script, args = [], options = {}) {
+  if (state.dryRun) {
+    const windows = process.platform === 'win32';
+    const command = windows ? 'powershell.exe' : options.posixShell || 'sh';
+    const commandArgs = windows ? ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...args] : [script, ...args];
+    console.log(`DRY RUN: ${[command, ...commandArgs].join(' ')}`);
+    return true;
+  }
+  return runProcessScript(script, args, options);
+}
+
+async function download(url, destination) {
+  if (state.dryRun) {
+    console.log(`DRY RUN: download ${url} -> ${destination}`);
+    return;
+  }
+  return downloadFile(url, destination);
+}
 
 function opencodeListing(kind) {
   return capture('opencode', [kind, 'list']);
@@ -41,18 +71,36 @@ function withoutOpenCode() {
 }
 
 function workDirectory() {
+  if (state.dryRun) return path.join(os.tmpdir(), 'agent-install-dry-run');
   if (!state.workDir) state.workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-install-'));
   return state.workDir;
 }
 
-function standardConfigDir() {
-  const base = process.platform === 'win32'
-    ? path.join(os.homedir(), '.config')
-    : process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
-  return path.join(base, 'opencode');
+export function configurePonytail({configDir = state.configDir, dryRun = state.dryRun} = {}) {
+  const home = os.homedir();
+  const file = path.join(home, '.config', 'ponytail', 'config.json');
+  console.log(`Ponytail config: ${file}`);
+  console.log(`Ponytail global active mode: ${path.join(process.env.XDG_CONFIG_HOME || path.join(home, '.config'), 'opencode', '.ponytail-active')} (shared by all agents and sessions)`);
+  if (!fs.existsSync(file)) {
+    if (dryRun) console.log(`DRY RUN: write ${file} {"defaultMode":"lite"}`);
+    else {
+      fs.mkdirSync(path.dirname(file), {recursive: true});
+      try {fs.writeFileSync(file, '{"defaultMode":"lite"}\n', {flag: 'wx', mode: 0o600});}
+      catch (error) {if (error.code !== 'EEXIST') throw error;}
+    }
+  }
+  const roots = [...new Set([path.join(configDir, 'skills'), path.join(home, '.config', 'opencode', 'skills'), path.join(home, '.agents', 'skills'), path.join(home, '.codex', 'skills')])];
+  const backup = path.join(backupDir(configDir), 'skills');
+  for (const [index, root] of roots.entries()) {
+    const source = path.join(root, 'ponytail');
+    try {fs.lstatSync(source);} catch (error) {if (error.code === 'ENOENT') continue; throw error;}
+    const target = path.join(backup, String(index), 'ponytail');
+    console.log(`${dryRun ? 'DRY RUN: move' : 'Moving'} ${source} -> ${target}`);
+    if (!dryRun) {fs.mkdirSync(path.dirname(target), {recursive: true}); fs.renameSync(source, target);}
+  }
 }
 
-export const steps = [
+export const allSteps = [
   {
     id: 'prerequisites',
     title: 'Check prerequisites',
@@ -81,7 +129,7 @@ export const steps = [
     run() {
       state.hasOpenCode = Boolean(which('opencode'));
       if (!state.hasOpenCode) {
-        console.log('OpenCode not found; only Playwright CLI will be updated.');
+        console.log('OpenCode not found; only standalone CLI tools will be updated.');
         return;
       }
       const version = capture('opencode', ['--version']);
@@ -103,6 +151,26 @@ export const steps = [
     },
   },
   {
+    id: 'ast-grep',
+    title: 'Install ast-grep',
+    optional: true,
+    run() {
+      if (which('sg') || which('ast-grep')) {
+        console.log('ast-grep skipped: sg or ast-grep is already present.');
+        return;
+      }
+      run(npmCommand(), ['install', '-g', '@ast-grep/cli@0.51.3']);
+    },
+  },
+  {
+    id: 'modern-web-guidance',
+    title: 'Install Modern Web Guidance',
+    optional: true,
+    run() {
+      console.log('Modern Web Guidance skipped: its installer is interactive. Run manually: npx --yes modern-web-guidance install');
+    },
+  },
+  {
     id: 'plugins',
     title: 'Install OpenCode plugins',
     run() {
@@ -112,8 +180,14 @@ export const steps = [
       if (!fs.existsSync(jsoncModule)) {
         run(npmCommand(), ['install', '--prefix', cliPackages, '--no-save', '--package-lock=false', 'jsonc-parser@3.3.1']);
       }
-      normalizePlugins(state.configDir, jsoncModule);
+      if (state.dryRun) console.log(`DRY RUN: normalizePlugins ${state.configDir}`);
+      else normalizePlugins(state.configDir, jsoncModule);
     },
+  },
+  {
+    id: 'ponytail',
+    title: 'Configure Ponytail',
+    run() {if (!withoutOpenCode()) configurePonytail();},
   },
   {
     id: 'mcp-context7',
@@ -132,7 +206,8 @@ export const steps = [
         'install', '--prefix', path.join(state.configDir, 'cli-packages'), '--no-save', '--package-lock=false',
         '@rashidrazak/opencode-status-line@latest', 'jsonc-parser@3.3.1',
       ]);
-      updateCliJson(state.configDir);
+      if (state.dryRun) console.log(`DRY RUN: updateCliJson ${state.configDir}`);
+      else updateCliJson(state.configDir);
     },
   },
   {
@@ -140,7 +215,9 @@ export const steps = [
     title: 'Deploy agents and configuration',
     run() {
       if (withoutOpenCode()) return;
-      deployConfig({configDir: state.configDir, profile: state.profile});
+      // The installer owns the managed agent set: adopt existing files and retire old roles, both backed up.
+      console.log('Adopting existing agent files (backed up first) and removing retired agents (backed up).');
+      deployConfig({configDir: state.configDir, profile: state.profile, dryRun: state.dryRun, adopt: true, pruneLegacy: true});
     },
   },
   {
@@ -148,12 +225,13 @@ export const steps = [
     title: 'Install and prune skills',
     run() {
       if (withoutOpenCode()) return;
-      syncSkills({configDir: state.configDir, profile: state.profile, prune: true});
+      syncSkills({configDir: state.configDir, profile: state.profile, prune: true, dryRun: state.dryRun});
+      applySkillPolicy({configDir: state.configDir, dryRun: state.dryRun});
     },
   },
   {
     id: 'python-mcp',
-    title: 'Install Serena and ProjectMem MCP servers',
+    title: 'Install Serena MCP server',
     async run() {
       if (withoutOpenCode()) return;
       const work = workDirectory();
@@ -167,16 +245,16 @@ export const steps = [
         runScript(script);
         uv = which('uv') || which(fallback);
       }
+      if (!uv && state.dryRun) uv = fallback;
       if (!uv) throw Error('uv installation failed: executable not found.');
       state.uv = uv;
       const python = ['tool', 'run', '--isolated', '--python', '3.13'];
       // Isolated versioned caches leave running MCP environments and locked executables intact.
       run(uv, ['tool', 'run', '--isolated', '--refresh', '--python', '3.13', '--from', 'serena-agent@latest', 'serena', '--help']);
-      run(uv, ['tool', 'run', '--isolated', '--refresh', '--python', '3.13', '--from', 'projectmem@latest', 'pjm', '--help']);
       ensureMcp('serena', ['--', uv, ...python, '--from', 'serena-agent@latest', 'serena', 'start-mcp-server',
         '--context', 'agent', '--project-from-cwd', '--open-web-dashboard', 'false'], {update: true});
-      setSerenaIdleTimeout(state.configDir, path.join(state.configDir, 'cli-packages', 'node_modules', 'jsonc-parser'));
-      ensureMcp('projectmem', ['--', uv, ...python, '--from', 'projectmem@latest', 'python', '-m', 'projectmem.mcp_server'], {update: true});
+      if (state.dryRun) console.log(`DRY RUN: setSerenaIdleTimeout ${state.configDir}`);
+      else setSerenaIdleTimeout(state.configDir, path.join(state.configDir, 'cli-packages', 'node_modules', 'jsonc-parser'));
     },
   },
   {
@@ -241,15 +319,12 @@ export const steps = [
         const candidate = path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links', 'rtk.exe');
         if (fs.existsSync(candidate)) rtk = candidate;
       }
+      if (!rtk && state.dryRun) rtk = windows ? 'rtk.exe' : 'rtk';
       if (!rtk) {
-        console.warn('WARNING: RTK not found; restart the shell, then run rtk init --global --opencode.');
+        console.warn('WARNING: RTK not found; restart the shell, then run rtk init --global --codex.');
         return;
       }
-      if (path.resolve(state.configDir) !== path.resolve(standardConfigDir())) {
-        console.warn('WARNING: Custom OpenCode config dir: verify the RTK generated hook and copy it explicitly if needed.');
-        return;
-      }
-      run(rtk, ['init', '--global', '--opencode']);
+      run(rtk, ['init', '--global', '--codex']);
       run(rtk, ['init', '--show']);
     },
   },
@@ -261,14 +336,20 @@ export const steps = [
       // Activate configured plugins before updating the running background server.
       run('opencode', ['models']);
       run('opencode', ['plugin', 'update']);
-      run('opencode', ['plugin', 'list']);
+      if (state.dryRun) console.log('DRY RUN: opencode plugin list; record resolved plugin versions');
+      else {
+        const list = opencodeListing('plugin');
+        console.log(list);
+        writeState(state.configDir, recordPluginVersions(readState(state.configDir), list));
+      }
       run('opencode', ['mcp', 'list']);
       console.log('Installed/updated. Context7 may request browser sign-in on its first lookup.');
-      console.log(`Project memory initialization (inside each repository): "${state.uv}" tool run --isolated --python 3.13 --from projectmem@latest pjm init --no-global`);
-      console.log('Restart the actual OpenChamber/OpenCode server and verify translator/RTK activation. Skills were synced and pruned; no Git project initialized.');
+      console.log('Verify translator/Ponytail activation on the actual OpenChamber/OpenCode server. Skills were synced and pruned; no Git project initialized.');
     },
   },
 ];
+
+export const steps = allSteps.filter(step => !['rtk', 'modern-web-guidance'].includes(step.id));
 
 export async function runSteps(definitions, {logger = console} = {}) {
   for (const [index, step] of definitions.entries()) {
@@ -289,16 +370,25 @@ export async function runSteps(definitions, {logger = console} = {}) {
   return 0;
 }
 
-function printPlan() {
+function printPlan(definitions = steps) {
   console.log('Installation plan:');
-  steps.forEach((step, index) => console.log(`  ${index + 1}. ${step.title}`));
+  definitions.forEach((step, index) => console.log(`  ${index + 1}. ${step.title}${step.id === 'ast-grep' ? ' (optional; skipped when sg or ast-grep is already present)' : ''}`));
 }
 
 function parseArgs(args) {
-  if (args.includes('--help') || args.includes('-h')) return {help: true};
-  if (!args.length) return {};
-  if (args.length === 2 && args[0] === '--profile' && ['work', 'home'].includes(args[1])) return {profile: args[1]};
-  throw Error('Usage: node bin/install.mjs [--profile work|home]');
+  const options = {dryRun: false, withRtk: false, withFrontendTools: false};
+  for (let index = 0; index < args.length; index++) {
+    if (args[index] === '--dry-run') {options.dryRun = true; continue;}
+    if (args[index] === '--with-rtk') {options.withRtk = true; continue;}
+    if (args[index] === '--with-frontend-tools') {options.withFrontendTools = true; continue;}
+    if (args[index] === '--help' || args[index] === '-h') {options.help = true; continue;}
+    if (args[index] === '--profile' && ['work', 'home'].includes(args[index + 1])) {
+      options.profile = args[++index];
+      continue;
+    }
+    throw Error('Usage: node bin/install.mjs [--profile work|home] [--dry-run] [--with-rtk] [--with-frontend-tools]');
+  }
+  return options;
 }
 
 async function main() {
@@ -310,16 +400,23 @@ async function main() {
     process.exitCode = 2;
     return;
   }
+  const selectedSteps = allSteps.filter(step =>
+    (step.id !== 'rtk' || options.withRtk) &&
+    (step.id !== 'modern-web-guidance' || options.withFrontendTools));
   if (options.help) {
-    console.log('Usage: node bin/install.mjs [--profile work|home]\n');
-    printPlan();
+    console.log('Usage: node bin/install.mjs [--profile work|home] [--dry-run] [--with-rtk] [--with-frontend-tools]\n');
+    printPlan(selectedSteps);
+    if (!options.withFrontendTools) console.log('Modern Web Guidance skipped: frontend only; use --with-frontend-tools to install.');
     console.log('\n--help prints this dry plan only; no step is executed.');
     return;
   }
   profileFlag = options.profile;
-  printPlan();
+  state.dryRun = options.dryRun;
+  printPlan(selectedSteps);
+  if (!options.withFrontendTools) console.log('Modern Web Guidance skipped: frontend only; use --with-frontend-tools to install.');
+  if (!options.withRtk) console.log('RTK skipped: its OpenCode V2 hook is unsupported; use --with-rtk for Codex.');
   try {
-    process.exitCode = await runSteps(steps);
+    process.exitCode = await runSteps(selectedSteps);
   } finally {
     if (state.workDir) {
       try {fs.rmSync(state.workDir, {recursive: true, force: true});}

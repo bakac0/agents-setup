@@ -1,0 +1,214 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {test} from 'node:test';
+import {fileURLToPath} from 'node:url';
+import {renderAgents} from './lib/agents.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const roster = [
+  'orchestrator', 'planner', 'planner-hard', 'builder-simple', 'builder-medium',
+  'builder-hard', 'reviewer', 'reviewer-independent', 'research', 'analyst',
+  'vision', 'vision-second-opinion', 'workflow', 'git-manager',
+];
+const removed = ['builder-expert', 'reviewer-fast', 'tester', 'repo-scout'];
+const markdown = directory => Object.fromEntries(
+  fs.readdirSync(directory).filter(name => name.endsWith('.md')).sort()
+    .map(name => [name, fs.readFileSync(path.join(directory, name), 'utf8')]),
+);
+function input(profile = 'work') {
+  return {
+    roles: JSON.parse(fs.readFileSync(path.join(root, 'myagents/roles.json'), 'utf8')),
+    bodies: markdown(path.join(root, 'myagents/body')),
+    partials: markdown(path.join(root, 'myagents/partials')),
+    models: JSON.parse(fs.readFileSync(path.join(root, `profiles/${profile}.json`), 'utf8')).agents,
+    profile,
+  };
+}
+function permissions(content) {
+  return [...content.matchAll(/- action: "([^"]+)"\n\s+resource: "([^"]+)"\n\s+effect: (allow|deny|ask)/g)]
+    .map(match => ({action: match[1], resource: match[2], effect: match[3]}));
+}
+function namePattern(name) {
+  return new RegExp(`(^|[^a-z0-9-])${name}([^a-z0-9-]|$)`, 'i');
+}
+
+for (const profile of ['work', 'home']) {
+  test(`${profile}: rendering is deterministic and emits exactly the 14 profile roles`, () => {
+    const first = renderAgents(input(profile));
+    const second = renderAgents(input(profile));
+    assert.equal(JSON.stringify(first), JSON.stringify(second));
+    assert.deepEqual(Object.keys(first).sort(), roster.map(name => `${name}.md`).sort());
+    const models = input(profile).models;
+    assert.deepEqual(Object.keys(models).sort(), Object.keys(first).map(name => name.slice(0, -3)).sort());
+    for (const [filename, content] of Object.entries(first)) {
+      const role = filename.slice(0, -3);
+      assert.equal(typeof models[role].model, 'string');
+      assert.ok(models[role].model.trim());
+      assert.ok(content.includes(`model: ${JSON.stringify(models[role].model)}`));
+      assert.ok(content.includes('Code Mode:'));
+      assert.ok(content.includes('## Internal language'));
+      assert.equal(content.includes('## Secrets'), role.startsWith('builder-'));
+    }
+  });
+}
+
+test('roster preserves every surviving step budget and model ID', () => {
+  const expectedSteps = {
+    orchestrator: 54, planner: 24, 'builder-simple': 20, 'builder-medium': 38,
+    'builder-hard': 55, reviewer: 27, 'reviewer-independent': 26,
+    research: 27, analyst: 40, vision: 18, workflow: 34,
+  };
+  const expectedModels = {
+    work: {
+      orchestrator: 'litellm/deepseek-v4.1-flash-1017', planner: 'litellm/claude-opus-5-5',
+      'planner-hard': 'litellm/gpt-6.1-sol', 'builder-simple': 'litellm/deepseek-v4.1-flash-1017',
+      'builder-medium': 'litellm/gpt-6.1-sol', 'builder-hard': 'litellm/kimi-k3.1-pro',
+      reviewer: 'litellm/kimi-k3.1-pro', 'reviewer-independent': 'litellm/gpt-6.1-sol',
+      research: 'litellm/deepseek-v4.1-flash-1017', analyst: 'litellm/deepseek-v4.1-flash-1017',
+      vision: 'litellm/gpt-6-luna', 'vision-second-opinion': 'litellm/gemini-3.8-flash',
+      workflow: 'litellm/minimax-m3.1-flash', 'git-manager': 'litellm/gpt-6-luna',
+    },
+    home: {
+      orchestrator: 'openai/gpt-6-luna#medium', planner: 'openai/gpt-6.2-sol#medium',
+      'planner-hard': 'openai/gpt-6.2-sol#high', 'builder-simple': 'openai/gpt-6.1-terra#low',
+      'builder-medium': 'openai/gpt-6.2-sol#medium', 'builder-hard': 'openai/gpt-6.2-sol#high',
+      reviewer: 'openai/gpt-6.2-sol#high', 'reviewer-independent': 'openai/gpt-6.2-astra#medium',
+      research: 'openai/gpt-6-luna#medium', analyst: 'openai/gpt-6-luna#medium',
+      vision: 'openai/gpt-6.1-terra.medium', 'vision-second-opinion': 'openai/gpt-6.2-sol#high',
+      workflow: 'openai/gpt-6.1-terra#low', 'git-manager': 'openai/gpt-6-luna#medium',
+    },
+  };
+  const roles = input().roles.roles;
+  for (const role of roles) assert.equal(role.steps, expectedSteps[role.name], role.name);
+  for (const profile of ['work', 'home']) {
+    const models = input(profile).models;
+    for (const name of roster) assert.equal(models[name].model, expectedModels[profile][name], `${profile}.${name}`);
+  }
+});
+
+test('permission invariants survive generation', () => {
+  const rendered = renderAgents(input());
+  const byRole = Object.fromEntries(Object.entries(rendered)
+    .map(([filename, content]) => [filename.slice(0, -3), permissions(content)]));
+  const orchestrator = byRole.orchestrator;
+  assert.equal(orchestrator.some(p => p.action === 'subagent' && p.resource === 'orchestrator' && p.effect === 'allow'), false);
+  assert.equal(orchestrator.some(p => p.action === 'edit' && p.effect === 'allow'), false);
+  const dispatchable = orchestrator.filter(p => p.action === 'subagent' && p.effect === 'allow').map(p => p.resource).sort();
+  assert.deepEqual(dispatchable, roster.filter(name => name !== 'orchestrator').sort());
+  for (const role of ['planner', 'planner-hard', 'reviewer', 'reviewer-independent']) {
+    assert.ok(byRole[role].some(p => p.action === 'edit' && p.effect === 'deny'), role);
+  }
+  for (const role of ['builder-simple', 'builder-medium', 'builder-hard']) {
+    assert.equal(byRole[role].some(p => p.action === 'shell' && p.resource === 'git push*' && p.effect === 'allow'), false, role);
+    assert.ok(byRole[role].some(p => p.action === 'shell' && p.resource === 'git push*' && p.effect === 'deny'), role);
+    assert.ok(byRole[role].some(p => p.action === 'read' && p.resource === '*.env*' && p.effect === 'allow'), role);
+  }
+  for (const [role, entries] of Object.entries(byRole)) {
+    assert.equal(entries.some(p => p.action === 'execute' && p.effect === 'deny'), false, role);
+  }
+});
+
+test('effective permission decisions apply ordered last-match-wins wildcards', async () => {
+  const {evaluatePermissions} = await import('./lib/agents.mjs');
+  const rendered = renderAgents(input());
+  const byRole = Object.fromEntries(Object.entries(rendered)
+    .map(([filename, content]) => [filename.slice(0, -3), permissions(content)]));
+  const groups = [
+    ['orchestrator', [
+      ['edit', 'src/a.ts', 'deny'],
+      ['subagent', 'orchestrator', 'deny'],
+      ['subagent', 'builder-simple', 'allow'],
+      ['read', '.env', 'deny'],
+      ['shell', 'git status', 'allow'],
+      ['shell', 'git push origin main', 'deny'],
+    ]],
+    [['builder-simple', 'builder-medium', 'builder-hard'], [
+      ['edit', 'src/a.ts', 'allow'],
+      ['read', '.env', 'allow'],
+      ['read', '.env.example', 'allow'],
+      ['shell', 'git push origin main', 'deny'],
+      ['shell', 'rm -rf /', 'deny'],
+      ['shell', 'sudo ls', 'deny'],
+      ['shell', 'npm test', 'allow'],
+      ['shell', 'node bin/doctor.mjs --offline', 'allow'],
+      ['shell', 'node bin/deploy-config.mjs --dry-run', 'allow'],
+      ['shell', 'node bin/install.mjs --help --with-rtk', 'allow'],
+      ['shell', 'node bin/install.mjs --dry-run --all', 'allow'],
+      ['shell', 'node bin/install.mjs --profile work', 'ask'],
+      ['subagent', 'reviewer', 'deny'],
+      ['execute', '*', 'allow'],
+    ]],
+    [['reviewer', 'reviewer-independent'], [
+      ['edit', 'src/a.ts', 'deny'],
+      ['execute', '*', 'allow'],
+      ['shell', 'npm test', 'allow'],
+      ['shell', 'node bin/doctor.mjs --offline', 'allow'],
+      ['shell', 'node bin/deploy-config.mjs --dry-run', 'allow'],
+      ['shell', 'node bin/install.mjs --help --with-rtk', 'allow'],
+      ['shell', 'node bin/install.mjs --dry-run --all', 'allow'],
+      ['shell', 'node bin/test.mjs', 'allow'],
+      ['shell', 'node bin/install.mjs --profile work', 'deny'],
+      ['shell', 'git push', 'deny'],
+    ]],
+    [['planner', 'planner-hard'], [
+      ['edit', '.projectmem/work/x/plans/p.md', 'deny'],
+      ['edit', 'src/a.ts', 'deny'],
+      ['shell', 'git push', 'deny'],
+    ]],
+  ];
+  for (const [roleGroup, cases] of groups) {
+    for (const role of Array.isArray(roleGroup) ? roleGroup : [roleGroup]) {
+      for (const [action, resource, expected] of cases) {
+        assert.equal(evaluatePermissions(byRole[role], action, resource), expected,
+          `${role}: ${action} ${resource}`);
+      }
+    }
+  }
+  for (const [role, entries] of Object.entries(byRole)) {
+    assert.equal(evaluatePermissions(entries, 'execute', '*'), 'allow', `${role}: execute`);
+  }
+});
+
+test('renderer rejects unsafe role names and case-insensitive duplicates', () => {
+  for (const name of ['..', 'bad/name', 'Analyst']) {
+    const args = input();
+    args.roles.roles.find(role => role.name === 'analyst').name = name;
+    assert.throws(() => renderAgents(args), /Invalid role name/, name);
+  }
+  const args = input();
+  args.roles.roles.push({...args.roles.roles.find(role => role.name === 'analyst'), name: 'ANALYST'});
+  assert.throws(() => renderAgents(args), /Duplicate role ANALYST/);
+});
+
+test('AGENTS.md is short, within budget and names only surviving roles', () => {
+  const policy = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
+  const lines = policy.split('\n').length;
+  assert.ok(lines >= 110 && lines <= 150, `AGENTS.md has ${lines} lines`);
+  for (const name of removed) assert.doesNotMatch(policy, namePattern(name), name);
+  for (const name of [...roster, ...removed]) {
+    if (namePattern(name).test(policy)) assert.ok(roster.includes(name), `unknown role ${name}`);
+  }
+});
+
+test('no generated body mentions a removed role', () => {
+  for (const [filename, content] of Object.entries(markdown(path.join(root, 'myagents/body')))) {
+    for (const name of removed) assert.doesNotMatch(content, namePattern(name), `${filename}: ${name}`);
+  }
+});
+
+test('renderer rejects malformed roles and profiles with specific errors', () => {
+  const cases = [
+    ['unknown preset', args => { args.roles.roles[0].permissions = 'missing-preset'; }, /Unknown permission preset missing-preset for role orchestrator/],
+    ['missing body', args => { delete args.bodies['analyst.md']; }, /Missing body file analyst.md for role analyst/],
+    ['bad steps', args => { args.roles.roles.find(role => role.name === 'planner').steps = 0; }, /Invalid steps for role planner: expected a positive integer/],
+    ['missing profile role', args => { delete args.models.vision; }, /Missing or invalid model for agent vision in profile work/],
+    ['extra profile role', args => { args.models.extra = {model: 'example/model'}; }, /Extra role extra in profile work/],
+    ['duplicate role', args => { args.roles.roles.push({...args.roles.roles[0]}); }, /Duplicate role orchestrator/],
+  ];
+  for (const [label, mutate, expected] of cases) {
+    const args = input();
+    mutate(args);
+    assert.throws(() => renderAgents(args), expected, label);
+  }
+});

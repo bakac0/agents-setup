@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "profile": "home",
+  "translator": {"model": "openai/gpt-6-luna"},
   "agents": {
     "orchestrator": {
       "model": "openai/gpt-6-luna#medium"
@@ -20,12 +21,6 @@
     "builder-hard": {
       "model": "openai/gpt-6.2-sol#high"
     },
-    "builder-expert": {
-      "model": "openai/gpt-6.2-astra#high"
-    },
-    "reviewer-fast": {
-      "model": "openai/gpt-6-luna#medium"
-    },
     "reviewer": {
       "model": "openai/gpt-6.2-sol#high"
     },
@@ -38,14 +33,8 @@
     "research": {
       "model": "openai/gpt-6-luna#medium"
     },
-    "repo-scout": {
-      "model": "openai/gpt-6-luna#low"
-    },
-    "tester": {
-      "model": "openai/gpt-6-luna#low"
-    },
     "vision": {
-      "model": "openai/gpt-6.1-terra#medium"
+      "model": "openai/gpt-6.1-terra.medium"
     },
     "vision-second-opinion": {
       "model": "openai/gpt-6.2-sol#high"

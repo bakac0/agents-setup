@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "profile": "work",
+  "translator": {"model": "litellm/gpt-6-luna"},
   "agents": {
     "orchestrator": {
       "model": "litellm/deepseek-v4.1-flash-1017"
@@ -20,12 +21,6 @@
     "builder-hard": {
       "model": "litellm/kimi-k3.1-pro"
     },
-    "builder-expert": {
-      "model": "litellm/claude-opus-5-5"
-    },
-    "reviewer-fast": {
-      "model": "litellm/minimax-m3.1-flash"
-    },
     "reviewer": {
       "model": "litellm/kimi-k3.1-pro"
     },
@@ -36,12 +31,6 @@
       "model": "litellm/deepseek-v4.1-flash-1017"
     },
     "research": {
-      "model": "litellm/deepseek-v4.1-flash-1017"
-    },
-    "repo-scout": {
-      "model": "litellm/deepseek-v4.1-flash-1017"
-    },
-    "tester": {
       "model": "litellm/deepseek-v4.1-flash-1017"
     },
     "vision": {

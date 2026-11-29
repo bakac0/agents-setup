@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {createRequire} from 'node:module';
 import {isDeepStrictEqual} from 'node:util';
+import {loadJsonc} from './jsonc.mjs';
+import {mergePlugins} from './state.mjs';
 
 export function resolveConfigDir() {
   const homeConfig = process.platform === 'win32'
@@ -61,7 +62,7 @@ export function updateCliJson(configDir, {check = false} = {}) {
 }
 
 export function setSerenaIdleTimeout(configDir, jsoncModulePath) {
-  const jsonc = createRequire(import.meta.url)(jsoncModulePath);
+  const jsonc = loadJsonc({configDir});
   const candidates = ['opencode.json', 'opencode.jsonc'];
   const matches = [];
   let hasIdleTimeout = false;
@@ -109,13 +110,28 @@ export function setSerenaIdleTimeout(configDir, jsoncModulePath) {
   process.stdout.write(`Serena idle lifecycle configured in ${file}.\n`);
 }
 
-const retiredPlugins = new Set(['@dietrichgebert/ponytail', '@tarquinen/opencode-dcp', 'opencode-beads']);
-const requiredPlugins = [
+export const retiredPlugins = new Set(['@tarquinen/opencode-dcp', 'opencode-beads']);
+export const requiredPlugins = [
+  {identity: '@dietrichgebert/ponytail', source: '@dietrichgebert/ponytail@5.3.3'},
   {identity: 'superpowers', source: 'superpowers@git+https://github.com/obra/superpowers.git'},
   {identity: 'opencode-plugin-litellm', source: 'opencode-plugin-litellm@latest'},
   {identity: '@plannotator/opencode', source: '@plannotator/opencode@latest'},
   {identity: 'opencode-subagent-intervene', source: 'opencode-subagent-intervene@latest'},
 ];
+
+export const PLUGIN_POLICY = Object.freeze({
+  pinned: Object.freeze({'@dietrichgebert/ponytail': '5.3.3'}),
+  floating: 'Other required plugins follow their declared latest or Git source; record resolved versions after updates.',
+});
+
+export function recordPluginVersions(state, list) {
+  const versions = {};
+  for (const line of list.split(/\r?\n/)) {
+    const [id, version] = line.trim().split(/\s+/);
+    if (id && id !== '-' && /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(version)) versions[id] = version;
+  }
+  return mergePlugins(state, versions);
+}
 
 function pluginIdentity(entry) {
   const value = typeof entry === 'string' ? entry : entry?.package;
@@ -171,7 +187,7 @@ export function normalizePlugins(configDir, jsoncModulePath, {log = console.log}
   const file = fs.existsSync(jsoncFile) ? jsoncFile : jsonFile;
   const exists = fs.existsSync(file);
   const source = exists ? fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '') : '{}\n';
-  const jsonc = createRequire(import.meta.url)(jsoncModulePath);
+  const jsonc = loadJsonc({configDir});
   const errors = [];
   const config = jsonc.parse(source, errors, {allowTrailingComma: true});
   if (errors.length) throw Error(`Cannot parse ${file}: ${JSON.stringify(errors)}`);
@@ -193,12 +209,14 @@ export function normalizePlugins(configDir, jsoncModulePath, {log = console.log}
       log(`deduplicated plugin ${identity}`);
       const first = seen.get(identity);
       if (typeof normalized[first] === 'string' && typeof entry === 'object' && entry.options !== undefined) {
-        normalized[first] = entry;
+        const pin = PLUGIN_POLICY.pinned[identity];
+        normalized[first] = pin ? {...entry, package: `${identity}@${pin}`} : entry;
       }
       continue;
     }
     if (required.has(identity)) seen.set(identity, normalized.length);
-    normalized.push(entry);
+    const pin = PLUGIN_POLICY.pinned[identity];
+    normalized.push(pin ? (typeof entry === 'string' ? `${identity}@${pin}` : {...entry, package: `${identity}@${pin}`}) : entry);
     origins.push(index);
   }
   for (const plugin of requiredPlugins) {
