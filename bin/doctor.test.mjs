@@ -7,6 +7,17 @@ import {runDoctor, runCli} from './doctor.mjs';
 
 const plugins = ['@dietrichgebert/ponytail@5.3.3', 'superpowers@git+https://github.com/obra/superpowers.git',
   'opencode-plugin-litellm@latest', '@plannotator/opencode@latest', 'opencode-subagent-intervene@latest'];
+const pluginTable = [
+  'ID                         VERSION  SOURCE',
+  '-                          local    /Users/test/cli-packages/node_modules/@rashidrazak/opencode-status-line',
+  'opencode-litellm           1.11.0   opencode-plugin-litellm',
+  'plannotator                0.29.8   @plannotator/opencode@latest',
+  'ponytail                   5.3.3    @dietrichgebert/ponytail@5.3.3',
+  'rtk                        local    /Users/test/plugins/rtk.ts',
+  'subagent-intervene         1.0.1    opencode-subagent-intervene',
+  'superpowers                22f0b46  superpowers@git+https://github.com/obra/superpowers.git',
+  'translate-to-english       local    /Users/test/plugins/translate-to-english',
+];
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'stack-doctor-'));
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
@@ -206,7 +217,7 @@ for (const [version, expected] of [['2.2.4', 'FAIL'], ['2.2.5', 'PASS'], ['2.9.9
 test('runtime plugin and MCP lists are parsed with tree decorations and config fallback', t => {
   const f = fixture(t);
   const runner = (cmd, args) => {
-    if (cmd === 'opencode' && args[0] === 'plugin') return {status: 0, stdout: plugins.map(p => `├ ${p} 5.3.3`).join('\n')};
+    if (cmd === 'opencode' && args[0] === 'plugin') return {status: 0, stdout: pluginTable.map(line => `├ ${line}`).join('\n')};
     if (cmd === 'opencode' && args[0] === 'mcp') return {status: 0, stdout: '├ context7 connected\n└ serena connected'};
     return f.options.runner(cmd, args);
   };
@@ -215,6 +226,50 @@ test('runtime plugin and MCP lists are parsed with tree decorations and config f
   assert.equal(check(results, 'mcp.serena').status, 'PASS');
   const unavailable = f.run({runner: (cmd, args) => args[0] === 'plugin' ? {status: 1} : f.options.runner(cmd, args)});
   assert.equal(check(unavailable, 'plugins.required').status, 'PASS');
+});
+
+const pluginOutput = (f, stdout) => f.run({runner: (cmd, args) =>
+  cmd === 'opencode' && args[0] === 'plugin' ? {status: 0, stdout} : f.options.runner(cmd, args)});
+
+test('plugin table source column satisfies every required identity and not the display id', t => {
+  const f = fixture(t);
+  const empty = path.join(f.configDir, 'opencode.jsonc');
+  f.write(empty, {plugins: []});
+  const results = pluginOutput(f, pluginTable.join('\n'));
+  assert.equal(check(results, 'plugins.required').status, 'PASS');
+  assert.equal(check(results, 'plugins.required').detail, 'Every required plugin is registered.');
+  assert.equal(check(results, 'ponytail.registered').status, 'PASS');
+  assert.equal(check(results, 'plugins.retired').status, 'PASS');
+  assert.equal(check(results, 'plugins.duplicates').status, 'PASS');
+  const displayOnly = pluginOutput(f, ['ID  VERSION  SOURCE', 'ponytail  5.3.3  ponytail'].join('\n'));
+  assert.equal(check(displayOnly, 'plugins.required').status, 'FAIL');
+  assert.match(check(displayOnly, 'plugins.required').detail, /@dietrichgebert\/ponytail/);
+});
+
+test('local-path rows parse without crashing', t => {
+  const f = fixture(t);
+  const [header, thirdParty, translator] = [pluginTable[0], pluginTable[5], pluginTable[8]];
+  const results = pluginOutput(f, [header, thirdParty, translator].join('\n'));
+  assert.equal(check(results, 'plugins.runtime').status, 'PASS');
+  assert.match(check(results, 'plugins.runtime').detail, /^2 runtime plugin registrations parsed\.$/);
+  assert.doesNotMatch(check(results, 'plugins.required').detail, /could not read/);
+});
+
+test('duplicate package rows still fail', t => {
+  const f = fixture(t);
+  const row = 'ponytail  5.3.3  @dietrichgebert/ponytail@5.3.3';
+  const results = pluginOutput(f, [pluginTable[0], row, row].join('\n'));
+  assert.equal(check(results, 'plugins.duplicates').status, 'FAIL');
+});
+
+test('empty or garbage plugin output skips required instead of failing', t => {
+  const f = fixture(t);
+  fs.unlinkSync(path.join(f.configDir, 'opencode.jsonc'));
+  for (const stdout of ['', '<garbage> %%% ###']) {
+    const results = pluginOutput(f, stdout);
+    assert.equal(check(results, 'plugins.runtime').status, 'SKIP');
+    assert.equal(check(results, 'plugins.required').status, 'SKIP');
+  }
 });
 
 test('permission safety checks reject edit allow, missing reviewer deny, and execute deny', t => {

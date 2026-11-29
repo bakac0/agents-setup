@@ -202,11 +202,16 @@ export function runDoctor({configDir = resolveConfigDir(), profile, offline = fa
   runtime('plugins.runtime', () => {
     const result = probe('opencode', ['plugin', 'list']);
     if (!result.available) return skip('Plugin list unavailable; using configuration registrations.');
-    // OpenCode prints one package identity (optionally followed by its version) per line.
+    // OpenCode prints ID, VERSION and SOURCE columns; the SOURCE field carries the package identity.
     listedPlugins = result.text.split(/\r?\n/).map(line => line.trim().replace(/^[│├└─┌┐┘┬┴┼•+\s]+/, ''))
-      .map(line => line.split(/\s+/)[0]).filter(value => value && (/^@[^/]+\/[^/]+/.test(value) || /^[\w-]+(?:@[^\s]+)?$/.test(value)))
+      .filter(line => line && !/\bID\b.*\bVERSION\b.*\bSOURCE\b/.test(line))
+      .map(line => {
+        const value = line.split(/\s+/).at(-1);
+        return /^[/.]/.test(value) ? path.basename(value).replace(/\.ts$/, '') : value;
+      })
+      .filter(value => value && (/^@[^/]+\/[^/]+/.test(value) || /^[\w-]+(?:@[^\s]+)?$/.test(value)))
       .filter(value => !['Plugins', 'plugins', 'Installed', 'Global', 'Local', 'No'].includes(value)).map(identity);
-    if (!listedPlugins.length && configPlugins.length) {
+    if (!listedPlugins.length) {
       listedPlugins = undefined;
       return skip('Plugin list format not recognized; using configuration registrations.');
     }
