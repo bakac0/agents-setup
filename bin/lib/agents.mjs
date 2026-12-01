@@ -64,12 +64,6 @@ export function renderAgents({roles, bodies, partials, models, profile}) {
       `mode: ${role.mode}`,
       ...(role.steps === undefined ? [] : [`steps: ${role.steps}`]),
       `model: ${JSON.stringify(model)}`,
-      'permissions:',
-      ...permissions.flatMap(permission => [
-        `- action: ${JSON.stringify(permission.action)}`,
-        `  resource: ${JSON.stringify(permission.resource)}`,
-        `  effect: ${permission.effect}`,
-      ]),
       '---',
     ];
     const sections = [bodies[role.body].trim()];

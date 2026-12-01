@@ -25,9 +25,9 @@ function input(profile = 'work') {
     profile,
   };
 }
-function permissions(content) {
-  return [...content.matchAll(/- action: "([^"]+)"\n\s+resource: "([^"]+)"\n\s+effect: (allow|deny|ask)/g)]
-    .map(match => ({action: match[1], resource: match[2], effect: match[3]}));
+function permissionsByRole() {
+  const {roles, permissionSets} = input().roles;
+  return Object.fromEntries(roles.map(role => [role.name, permissionSets[role.permissions]]));
 }
 function namePattern(name) {
   return new RegExp(`(^|[^a-z0-9-])${name}([^a-z0-9-]|$)`, 'i');
@@ -87,10 +87,8 @@ test('roster preserves every surviving step budget and model ID', () => {
   }
 });
 
-test('permission invariants survive generation', () => {
-  const rendered = renderAgents(input());
-  const byRole = Object.fromEntries(Object.entries(rendered)
-    .map(([filename, content]) => [filename.slice(0, -3), permissions(content)]));
+test('stored permission presets preserve their invariants', () => {
+  const byRole = permissionsByRole();
   const orchestrator = byRole.orchestrator;
   assert.equal(orchestrator.some(p => p.action === 'subagent' && p.resource === 'orchestrator' && p.effect === 'allow'), false);
   assert.equal(orchestrator.some(p => p.action === 'edit' && p.effect === 'allow'), false);
@@ -109,11 +107,9 @@ test('permission invariants survive generation', () => {
   }
 });
 
-test('effective permission decisions apply ordered last-match-wins wildcards', async () => {
+test('stored permission presets apply ordered last-match-wins wildcards', async () => {
   const {evaluatePermissions} = await import('./lib/agents.mjs');
-  const rendered = renderAgents(input());
-  const byRole = Object.fromEntries(Object.entries(rendered)
-    .map(([filename, content]) => [filename.slice(0, -3), permissions(content)]));
+  const byRole = permissionsByRole();
   const groups = [
     ['orchestrator', [
       ['edit', 'src/a.ts', 'deny'],

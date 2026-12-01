@@ -79,9 +79,22 @@ export function npxInvocation(args) {
   return {command: windows() ? 'npx.cmd' : 'npx', args};
 }
 
+export function windowsPowerShellEnv(env) {
+  // Let Windows PowerShell rebuild its module path instead of loading PowerShell 7 modules.
+  return Object.fromEntries(Object.entries(env ?? process.env).filter(([key]) => key.toLowerCase() !== 'psmodulepath'));
+}
+
+export const windowsPowerShellFlags = ['-NoProfile', '-NonInteractive'];
+
+export function captureWindowsPowerShell(command, env) {
+  return capture('powershell.exe', [...windowsPowerShellFlags, '-Command', command],
+    {env: windowsPowerShellEnv(env)});
+}
+
 export function runScript(script, args = [], {posixShell = 'sh', ...options} = {}) {
   if (windows()) {
-    return run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...args], options);
+    const env = windowsPowerShellEnv(options.env);
+    return run('powershell.exe', [...windowsPowerShellFlags, '-File', script, ...args], {...options, env});
   }
   return run(posixShell, [script, ...args], options);
 }
@@ -94,4 +107,12 @@ export async function download(url, destination) {
   const response = await fetch(url);
   if (!response.ok) throw Error(`Download failed (${response.status}): ${url}`);
   fs.writeFileSync(destination, Buffer.from(await response.arrayBuffer()));
+  if (path.extname(destination).toLowerCase() === '.ps1') {
+    // Node's download does not add the Mark of the Web that RemoteSigned checks.
+    try {
+      fs.writeFileSync(`${destination}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n');
+    } catch (error) {
+      throw Error(`Could not record Internet zone on ${destination}; refusing to run the downloaded script.`, {cause: error});
+    }
+  }
 }

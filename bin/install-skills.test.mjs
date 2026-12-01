@@ -12,13 +12,15 @@ const manifestPath=path.join(root,'skills.json');
 const manifest=readManifest(manifestPath);
 const mk=()=>fs.mkdtempSync(path.join(os.tmpdir(),'vercel-skill-stack-'));
 const rm=x=>fs.rmSync(x,{recursive:true,force:true});
+// On Windows npxInvocation can run npm by absolute path, bypassing the POSIX stub.
+const posixNpx={skip:process.platform==='win32'?'requires a POSIX npx stub':false};
 function fixture(){
   const base=mk(), home=path.join(base,'home'),fake=path.join(base,'fakebin');
   fs.mkdirSync(home,{recursive:true});fs.mkdirSync(fake);
   const log=path.join(base,'calls.jsonl');
   const fakeScript=`#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$SKILLS_FAKE_LOG\"\nexit 0\n`;
   fs.writeFileSync(path.join(fake,'npx'),fakeScript,{mode:0o755});
-  const env={...process.env,AGENT_STACK_PROFILE:'work',HOME:home,PATH:fake+path.delimiter+process.env.PATH,SKILLS_CLI_TEST_MODE:'1',SKILLS_FAKE_LOG:log,XDG_STATE_HOME:path.join(home,'.local','state'),OPENCODE_CONFIG_DIR:path.join(home,'.config','opencode')};
+  const env={...process.env,AGENT_STACK_PROFILE:'work',HOME:home,USERPROFILE:home,PATH:fake,SKILLS_CLI_TEST_MODE:'1',SKILLS_FAKE_LOG:log,XDG_STATE_HOME:path.join(home,'.local','state'),OPENCODE_CONFIG_DIR:path.join(home,'.config','opencode')};
   return {base,home,env,log};
 }
 function execute(f,args=[]){return spawnSync(process.execPath,[installer,...args],{encoding:'utf8',env:f.env,cwd:root});}
@@ -52,7 +54,7 @@ test('dry-run is side-effect free even with legacy entries',()=>{
     const r=execute(f,['--dry-run']);assert.equal(r.status,0,r.stderr);assert.match(r.stdout,/CONFLICT/);assert.match(r.stdout,/skills@1\.9\.0 add/);assert.equal(calls(f).length,0);assert.equal(fs.readFileSync(path.join(p,'SKILL.md'),'utf8'),'legacy');
   }finally{rm(f.base)}
 });
-test('install refuses legacy entries; migration backs them up and leaves unrelated skills alone',()=>{
+test('install refuses legacy entries; migration backs them up and leaves unrelated skills alone',posixNpx,()=>{
   const f=fixture();try{
     const old=path.join(f.home,'.agents','skills','technical-writing');fs.mkdirSync(old,{recursive:true});fs.writeFileSync(path.join(old,'SKILL.md'),'legacy');
     const unrelated=path.join(f.home,'.agents','skills','personal-skill');fs.mkdirSync(unrelated,{recursive:true});fs.writeFileSync(path.join(unrelated,'SKILL.md'),'personal');
@@ -63,7 +65,7 @@ test('install refuses legacy entries; migration backs them up and leaves unrelat
     const again=execute(f);assert.equal(again.status,0,again.stderr);assert.equal(calls(f).length,manifest.skills.length*2);
   }finally{rm(f.base)}
 });
-test('prune only removes previously wrapper-owned skills after explicit --prune',()=>{
+test('prune only removes previously wrapper-owned skills after explicit --prune',posixNpx,()=>{
   const f=fixture();try{
     const statePath=path.join(f.home,'.agents','.vercel-skillstack.json');fs.mkdirSync(path.dirname(statePath),{recursive:true});fs.writeFileSync(statePath,JSON.stringify({schemaVersion:1,names:['old-owned-skill']}));
     const r=execute(f);assert.equal(r.status,0,r.stderr);assert.equal(calls(f).length,manifest.skills.length);
@@ -72,7 +74,7 @@ test('prune only removes previously wrapper-owned skills after explicit --prune'
     const newState=JSON.parse(fs.readFileSync(statePath,'utf8'));assert.equal(newState.names.length,manifest.skills.length);assert.ok(!newState.names.includes('old-owned-skill'));
   }finally{rm(f.base)}
 });
-test('list and check call Vercel',()=>{
+test('list and check call Vercel',posixNpx,()=>{
   const f=fixture();try{
     assert.equal(execute(f,['--list']).status,0);assert.equal(execute(f,['--check']).status,0);
     assert.match(calls(f)[0],/skills@1\.9\.0 ls -g/);assert.match(calls(f)[1],/skills@1\.9\.0 check/);
@@ -86,7 +88,7 @@ test('legacy conflict detector ignores CLI tracked or previously stack-managed e
     assert.ok(!conflicts.some(x=>x.name==='drawio'));
   }finally{rm(f.base)}
 });
-test('profile-only skills are skipped, then pruned after a managed profile switch',()=>{
+test('profile-only skills are skipped, then pruned after a managed profile switch',posixNpx,()=>{
   const f=fixture();try{
     const custom=structuredClone(manifest);custom.skills[0].profiles=['work'];const file=path.join(f.base,'skills.json');fs.writeFileSync(file,JSON.stringify(custom));
     f.env.AGENT_STACK_PROFILE='home';

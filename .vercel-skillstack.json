@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "names": [
-    "code-simplifier",
-    "retro",
-    "pr",
     "better-writing",
     "technical-writing",
+    "structural-search",
     "drawio",
     "i-have-adhd",
-    "structural-search"
+    "retro",
+    "pr",
+    "code-simplifier"
   ]
 }

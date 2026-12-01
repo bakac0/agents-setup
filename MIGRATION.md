@@ -26,7 +26,7 @@ Model IDs are not copied into documentation. Read `profiles/work.json` or `profi
 | Before | Now |
 |---|---|
 | Hand-maintained flat `myagents/*.md` | `myagents/roles.json`, `myagents/body/*.md`, `myagents/partials/*.md` |
-| Repeated agent policy and permission blocks | Shared sources rendered by `bin/lib/agents.mjs` at deployment |
+| Repeated agent policy and permission blocks | `bin/lib/agents.mjs` renders shared policy at deployment. Source presets may contain permission rules, but installed agent definitions omit permission overrides and inherit OpenCode permissions. |
 | Every unlisted deployed Markdown agent moved aside | Only previously recorded managed filenames can be pruned |
 | No deployment ownership ledger | `<config>/stack-state.json` records managed agents and resolved plugin versions |
 

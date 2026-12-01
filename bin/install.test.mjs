@@ -4,10 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {test} from 'node:test';
-import {fileURLToPath} from 'node:url';
-import {steps} from './install.mjs';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {preflightWindowsUv, steps} from './install.mjs';
 import {updateCliJson} from './lib/config.mjs';
 import {loadJsonc} from './lib/jsonc.mjs';
+import {captureWindowsPowerShell, download, runScript, windowsPowerShellEnv} from './lib/proc.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const expected = [
@@ -30,6 +31,82 @@ const expected = [
 test('steps expose the approved execution order', () => {
   assert.deepEqual(steps.map(({id, title}) => [id, title]), expected);
   assert.ok(steps.every(step => typeof step.run === 'function'));
+});
+
+test('downloaded PowerShell installer scripts retain Internet zone provenance', {skip: process.platform !== 'win32'}, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-powershell-download-'));
+  try {
+    const script = path.join(dir, 'install.ps1');
+    t.mock.method(globalThis, 'fetch', async () => new Response('exit 0'));
+    await download('https://example.invalid/install.ps1', script);
+    assert.equal(fs.readFileSync(`${script}:Zone.Identifier`, 'utf8'), '[ZoneTransfer]\r\nZoneId=3\r\n');
+  } finally {
+    fs.rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('PowerShell installer download fails if Internet zone provenance cannot be recorded', {skip: process.platform !== 'win32'}, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-powershell-download-'));
+  try {
+    const script = path.join(dir, 'install.ps1');
+    const write = fs.writeFileSync;
+    t.mock.method(globalThis, 'fetch', async () => new Response('exit 0'));
+    t.mock.method(fs, 'writeFileSync', (file, ...args) => {
+      if (file === `${script}:Zone.Identifier`) throw Error('Streams unsupported');
+      return write(file, ...args);
+    });
+    await assert.rejects(download('https://example.invalid/install.ps1', script), /Could not record Internet zone/);
+  } finally {
+    fs.rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('Windows PowerShell environment removes module paths without changing execution policy', () => {
+  const env = {pSmOdUlEpAtH: 'modules', Path: 'bin', PSExecutionPolicyPreference: 'Restricted'};
+  assert.deepEqual(windowsPowerShellEnv(env), {Path: 'bin', PSExecutionPolicyPreference: 'Restricted'});
+  assert.equal(env.pSmOdUlEpAtH, 'modules');
+});
+
+test('Windows installer scripts can hash files despite an inherited module path', {skip: process.platform !== 'win32'}, t => {
+  const defaults = windowsPowerShellEnv();
+  const policy = captureWindowsPowerShell('Get-ExecutionPolicy');
+  if (!['RemoteSigned', 'Unrestricted', 'Bypass'].includes(policy)) {
+    t.skip(`Effective policy (${policy}) does not allow the unsigned local fixture`);
+    return;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-powershell-'));
+  try {
+    const moduleDir = path.join(dir, 'Microsoft.PowerShell.Utility');
+    fs.mkdirSync(moduleDir);
+    fs.writeFileSync(path.join(moduleDir, 'Microsoft.PowerShell.Utility.psm1'),
+      'function Get-FileHash { throw "Inherited module shadows Windows PowerShell Get-FileHash" }');
+    const script = path.join(dir, 'install.ps1');
+    fs.writeFileSync(script, [
+      "$ErrorActionPreference = 'Stop'",
+      'if ([Environment]::GetCommandLineArgs() -notcontains "-NonInteractive") { throw "PowerShell host can prompt" }',
+      'if ((Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash -notmatch "^[a-f0-9]{64}$") { exit 1 }',
+    ].join('\n'));
+    assert.equal(runScript(script, [], {env: {...defaults, pSmOdUlEpAtH: dir}}), true);
+  } finally {
+    fs.rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('Windows uv preflight rejects bootstrapping that policy will block', {skip: process.platform !== 'win32'}, async t => {
+  const policy = captureWindowsPowerShell('Get-ExecutionPolicy');
+  if (!['Restricted', 'RemoteSigned', 'AllSigned'].includes(policy)) {
+    t.skip(`Effective policy (${policy}) permits the test fixture`);
+    return;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-uv-preflight-'));
+  try {
+    const script = path.join(dir, 'uv.ps1');
+    const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('exit 0'));
+    await assert.rejects(preflightWindowsUv(script), new RegExp(`required uv: PowerShell execution policy ${policy} blocks .*astral-sh\\.uv`));
+    assert.equal(fetch.mock.callCount(), policy === 'Restricted' ? 0 : 1);
+  } finally {
+    fs.rmSync(dir, {recursive: true, force: true});
+  }
 });
 
 async function runFakeSteps(definitions) {
@@ -96,7 +173,9 @@ test('updateCliJson preserves existing mode and uses 0600 for new files', () => 
   }
 });
 
-test('prune backs up a managed skill before Vercel removes it', () => {
+test('prune backs up a managed skill before Vercel removes it', {
+  skip: process.platform === 'win32' ? 'requires a POSIX npx stub' : false,
+}, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-skill-backup-'));
   try {
     const home = path.join(dir, 'home');
@@ -111,13 +190,13 @@ test('prune backs up a managed skill before Vercel removes it', () => {
     const manifest = path.join(dir, 'skills.json');
     fs.writeFileSync(manifest, JSON.stringify({schemaVersion: 1, cli: 'skills@1.9.0', scope: 'global', agents: ['opencode', 'codex'], skills: []}));
     const log = path.join(dir, 'calls.log');
-    fs.writeFileSync(path.join(fakeBin, 'npx'), `#!/bin/sh\nprintf '%s\\n' "$*" >> "$SKILLS_FAKE_LOG"\nif [ "$3" = remove ]; then rm -rf "$HOME/.agents/skills/$5"; fi\n`, {mode: 0o755});
+    fs.writeFileSync(path.join(fakeBin, 'npx'), `#!/bin/sh\nprintf '%s\\n' "$*" >> "$SKILLS_FAKE_LOG"\nif [ "$3" = remove ]; then command -p rm -rf "$HOME/.agents/skills/$5"; fi\n`, {mode: 0o755});
     const result = spawnSync(process.execPath, [
       path.join(root, 'bin/install-skills.mjs'), '--profile', 'work', '--config-dir', configDir,
       '--manifest', manifest, '--prune',
     ], {
       encoding: 'utf8',
-      env: {...process.env, HOME: home, PATH: fakeBin + path.delimiter + process.env.PATH,
+      env: {...process.env, HOME: home, USERPROFILE: home, PATH: fakeBin,
         SKILLS_CLI_TEST_MODE: '1', SKILLS_FAKE_LOG: log, XDG_STATE_HOME: path.join(home, '.local', 'state')},
     });
     assert.equal(result.status, 0, result.stderr);
@@ -278,8 +357,8 @@ test('Ponytail initializes lite once and backs up all stale skills without dry-r
       fs.mkdirSync(path.join(root, 'ponytail'), {recursive: true});
       fs.writeFileSync(path.join(root, 'ponytail', 'SKILL.md'), `personal ${index}`);
     }
-    const script = `const {configurePonytail} = await import(${JSON.stringify(path.join(root, 'bin/install.mjs'))}); configurePonytail({configDir: ${JSON.stringify(config)}, dryRun: process.env.PONYTAIL_TEST_DRY === '1'});`;
-    const run = dry => spawnSync(process.execPath, ['--input-type=module', '-e', script], {encoding: 'utf8', env: {...process.env, HOME: dir, XDG_CONFIG_HOME: path.join(dir, 'xdg'), PONYTAIL_TEST_DRY: dry ? '1' : '0'}});
+    const script = `const {configurePonytail} = await import(${JSON.stringify(pathToFileURL(path.join(root, 'bin/install.mjs')).href)}); configurePonytail({configDir: ${JSON.stringify(config)}, dryRun: process.env.PONYTAIL_TEST_DRY === '1'});`;
+    const run = dry => spawnSync(process.execPath, ['--input-type=module', '-e', script], {encoding: 'utf8', env: {...process.env, HOME: dir, USERPROFILE: dir, XDG_CONFIG_HOME: path.join(dir, 'xdg'), PONYTAIL_TEST_DRY: dry ? '1' : '0'}});
     const preview = run(true);
     assert.equal(preview.status, 0, preview.stderr);
     assert.match(preview.stdout, /DRY RUN:.*write/);

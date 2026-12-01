@@ -9,13 +9,14 @@ import {resolveProfile} from './profile.mjs';
 import {backupDir, normalizePlugins, recordPluginVersions, resolveConfigDir, setSerenaIdleTimeout, updateCliJson} from './lib/config.mjs';
 import {readState, writeState} from './lib/state.mjs';
 import {applySkillPolicy} from './lib/skill-policy.mjs';
-import {capture, download as downloadFile, npmCommand, run as runProcess, runScript as runProcessScript, setStepName, which} from './lib/proc.mjs';
+import {capture, captureWindowsPowerShell, download as downloadFile, npmCommand, run as runProcess, runScript as runProcessScript, setStepName, which, windowsPowerShellFlags} from './lib/proc.mjs';
 
 const state = {
   configDir: resolveConfigDir(),
   profile: null,
   hasOpenCode: false,
   uv: null,
+  uvBootstrapScript: null,
   workDir: null,
   dryRun: false,
 };
@@ -33,7 +34,7 @@ function runScript(script, args = [], options = {}) {
   if (state.dryRun) {
     const windows = process.platform === 'win32';
     const command = windows ? 'powershell.exe' : options.posixShell || 'sh';
-    const commandArgs = windows ? ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...args] : [script, ...args];
+    const commandArgs = windows ? [...windowsPowerShellFlags, '-File', script, ...args] : [script, ...args];
     console.log(`DRY RUN: ${[command, ...commandArgs].join(' ')}`);
     return true;
   }
@@ -74,6 +75,22 @@ function workDirectory() {
   if (state.dryRun) return path.join(os.tmpdir(), 'agent-install-dry-run');
   if (!state.workDir) state.workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-install-'));
   return state.workDir;
+}
+
+const uvFallback = () => path.join(os.homedir(), '.local', 'bin', process.platform === 'win32' ? 'uv.exe' : 'uv');
+const findUv = () => which('uv') || which(uvFallback());
+
+export async function preflightWindowsUv(script) {
+  const policy = captureWindowsPowerShell('Get-ExecutionPolicy');
+  const blocked = reason => Error(`Cannot bootstrap required uv: ${reason}. Install uv from an approved source (WinGet ID: astral-sh.uv), then rerun.`);
+  if (policy === 'Restricted') throw blocked('PowerShell execution policy Restricted blocks scripts');
+  if (!['RemoteSigned', 'AllSigned'].includes(policy)) return null;
+
+  await download('https://astral.sh/uv/install.ps1', script);
+  const signature = captureWindowsPowerShell('(Get-AuthenticodeSignature -LiteralPath $env:AGENT_INSTALL_UV_SCRIPT).Status',
+    {...process.env, AGENT_INSTALL_UV_SCRIPT: script});
+  if (signature === 'NotSigned') throw blocked(`PowerShell execution policy ${policy} blocks the unsigned uv installer`);
+  return script;
 }
 
 export function configurePonytail({configDir = state.configDir, dryRun = state.dryRun} = {}) {
@@ -126,11 +143,14 @@ export const allSteps = [
   {
     id: 'opencode',
     title: 'Check OpenCode',
-    run() {
+    async run() {
       state.hasOpenCode = Boolean(which('opencode'));
       if (!state.hasOpenCode) {
         console.log('OpenCode not found; only standalone CLI tools will be updated.');
         return;
+      }
+      if (!state.dryRun && process.platform === 'win32' && !findUv()) {
+        state.uvBootstrapScript = await preflightWindowsUv(path.join(workDirectory(), 'uv.ps1'));
       }
       const version = capture('opencode', ['--version']);
       const match = /^(?:opencode\s+)?v?2\.(\d+)\.(\d+)\s*$/.exec(version);
@@ -236,16 +256,14 @@ export const allSteps = [
       if (withoutOpenCode()) return;
       const work = workDirectory();
       const windows = process.platform === 'win32';
-      // Windows installs uv.exe under .local\bin; POSIX uses .local/bin/uv.
-      const fallback = path.join(os.homedir(), '.local', 'bin', windows ? 'uv.exe' : 'uv');
-      let uv = which('uv') || which(fallback);
+      let uv = findUv();
       if (!uv) {
-        const script = path.join(work, windows ? 'uv.ps1' : 'uv.sh');
-        await download(`https://astral.sh/uv/install.${windows ? 'ps1' : 'sh'}`, script);
+        const script = state.uvBootstrapScript || path.join(work, windows ? 'uv.ps1' : 'uv.sh');
+        if (!state.uvBootstrapScript) await download(`https://astral.sh/uv/install.${windows ? 'ps1' : 'sh'}`, script);
         runScript(script);
-        uv = which('uv') || which(fallback);
+        uv = findUv();
       }
-      if (!uv && state.dryRun) uv = fallback;
+      if (!uv && state.dryRun) uv = uvFallback();
       if (!uv) throw Error('uv installation failed: executable not found.');
       state.uv = uv;
       const python = ['tool', 'run', '--isolated', '--python', '3.13'];

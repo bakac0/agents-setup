@@ -188,6 +188,85 @@
       "pluginName": "mattpocock-skills",
       "installedAt": "2026-09-13T22:02:18.837Z",
       "updatedAt": "2026-11-04T09:52:16.265Z"
+    },
+    "code-simplifier": {
+      "source": "getsentry/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/getsentry/skills.git",
+      "commit": "a582c51ee29d0f35e6ac321340796f77d43da733",
+      "skillPath": "skills/code-simplifier/SKILL.md",
+      "skillFolderHash": "f1e945be4e7ef079a2cc8c8663deccb81d436b2a",
+      "installedAt": "2026-11-29T16:44:45.079Z",
+      "updatedAt": "2026-11-29T20:18:33.171Z"
+    },
+    "better-writing": {
+      "source": "forjd/better-writing",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/forjd/better-writing.git",
+      "commit": "9c747d97704d28f654adff65e562f16bc2aa4a5b",
+      "skillPath": "skills/better-writing/SKILL.md",
+      "skillFolderHash": "e77fc8bfe1a3459d62159c7ca5d001b23c76a0ec",
+      "installedAt": "2026-11-29T16:44:48.482Z",
+      "updatedAt": "2026-11-29T20:18:37.368Z"
+    },
+    "technical-writing": {
+      "source": "C:\\Users\\dimas\\.agents\\myskills",
+      "sourceType": "local",
+      "sourceUrl": "C:\\Users\\dimas\\.agents\\myskills",
+      "skillFolderHash": "e2c67b0de8dc830a3324974018f170c3436b2a10d8641bba53914fc8f02575d6",
+      "installedAt": "2026-11-29T16:44:49.599Z",
+      "updatedAt": "2026-11-29T20:18:38.291Z"
+    },
+    "structural-search": {
+      "source": "C:\\Users\\dimas\\.agents\\myskills",
+      "sourceType": "local",
+      "sourceUrl": "C:\\Users\\dimas\\.agents\\myskills",
+      "skillFolderHash": "c1231d2818856f92685036fc17820bd444c80d10790ab4d9078e0d7b1bf4e6be",
+      "installedAt": "2026-11-29T16:44:50.521Z",
+      "updatedAt": "2026-11-29T20:18:39.314Z"
+    },
+    "drawio": {
+      "source": "jgraph/drawio-mcp",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/jgraph/drawio-mcp.git",
+      "ref": "main",
+      "commit": "b7941af5541ba45edb72d6db164302294bf6cb40",
+      "skillPath": "plugins/claude-code/skills/drawio/SKILL.md",
+      "skillFolderHash": "af8307a0a5229d4e307befe7575d9df965ab941e",
+      "installedAt": "2026-11-29T16:44:59.316Z",
+      "updatedAt": "2026-11-29T20:18:43.079Z"
+    },
+    "i-have-adhd": {
+      "source": "ayghri/i-have-adhd",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/ayghri/i-have-adhd.git",
+      "commit": "bc3cc3caab7f4c296ac1fc8ad6b36797bee03825",
+      "skillPath": "skills/i-have-adhd/SKILL.md",
+      "skillFolderHash": "759f1e56d0d2fdd3819d2a53b81e72767c08d914",
+      "installedAt": "2026-11-29T16:45:05.012Z",
+      "updatedAt": "2026-11-29T20:18:46.109Z"
+    },
+    "retro": {
+      "source": "mattpocock/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/mattpocock/skills.git",
+      "commit": "255351f0a1d3a3a1b6fcf87200c1110f5e8c5777",
+      "skillPath": "skills/engineering/retro/SKILL.md",
+      "skillFolderHash": "335c1862a43da9d629abafdb79ca0c0de118be08",
+      "pluginName": "mattpocock-skills",
+      "installedAt": "2026-11-29T16:45:08.007Z",
+      "updatedAt": "2026-11-29T20:18:48.923Z"
+    },
+    "pr": {
+      "source": "mattpocock/skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/mattpocock/skills.git",
+      "commit": "255351f0a1d3a3a1b6fcf87200c1110f5e8c5777",
+      "skillPath": "skills/engineering/pr/SKILL.md",
+      "skillFolderHash": "00b896d811adffad747c7ca30078d909d60c7f93",
+      "pluginName": "mattpocock-skills",
+      "installedAt": "2026-11-29T16:45:10.863Z",
+      "updatedAt": "2026-11-29T20:18:53.288Z"
     }
   },
   "dismissed": {}

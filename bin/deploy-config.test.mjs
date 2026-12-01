@@ -43,7 +43,7 @@ for (const [profile, prefix] of [['work', 'litellm/'], ['home', 'openai/']]) {
       for (const name of names) {
         const text = fs.readFileSync(path.join(agentsDir, name), 'utf8');
         assert.match(text, new RegExp(`^---\\n[\\s\\S]*?^model: ["']?${prefix}`, 'm'));
-        assert.doesNotMatch(text, /action: ["']?execute["']?\s+resource: [^\n]+\s+effect: deny/);
+        assert.equal(/^permissions?:/m.test(text.split('---\n')[1]), false, `${name} must inherit OpenCode permissions`);
       }
       assert.match(first.stdout, /backup directory created before any write/i);
       const before = snapshot(config);
@@ -308,20 +308,21 @@ test('unmanaged generated-name collisions fail before any write and list every f
   }
 });
 
-test('--adopt backs up and overwrites an unmanaged collision', () => {
+test('--adopt backs up an existing agent and replaces it without permission overrides', () => {
   const config = mk();
   try {
     const agentsDir = path.join(config, 'agents');
     fs.mkdirSync(agentsDir);
     const agent = path.join(agentsDir, 'analyst.md');
-    fs.writeFileSync(agent, 'personal analyst');
+    const previous = '---\npermissions:\n- action: "edit"\n  resource: "*"\n  effect: deny\n---\n\nPersonal analyst\n';
+    fs.writeFileSync(agent, previous);
     const result = run(config, ['--profile', 'work', '--adopt']);
     assert.equal(result.status, 0, result.stderr);
-    assert.notEqual(fs.readFileSync(agent, 'utf8'), 'personal analyst');
+    assert.equal(/^permissions?:/m.test(fs.readFileSync(agent, 'utf8').split('---\n')[1]), false);
     assert.ok(managedAgents(config).includes('analyst.md'));
     const backups = path.join(config, 'stack-backups');
     const stamp = fs.readdirSync(backups)[0];
-    assert.equal(fs.readFileSync(path.join(backups, stamp, 'agents', 'analyst.md'), 'utf8'), 'personal analyst');
+    assert.equal(fs.readFileSync(path.join(backups, stamp, 'agents', 'analyst.md'), 'utf8'), previous);
   } finally {
     fs.rmSync(config, {recursive: true, force: true});
   }
