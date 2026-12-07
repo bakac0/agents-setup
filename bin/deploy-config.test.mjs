@@ -38,7 +38,7 @@ for (const [profile, prefix] of [['work', 'litellm/'], ['home', 'openai/']]) {
       assert.equal(fs.readFileSync(path.join(translator, 'lib.mjs'), 'utf8'), fs.readFileSync(path.join(root, 'plugins/translate-to-english/lib.mjs'), 'utf8'));
       const agentsDir = path.join(config, 'agents');
       const names = fs.readdirSync(agentsDir).filter(name => name.endsWith('.md'));
-      assert.equal(names.length, 15);
+      assert.equal(names.length, 14);
       assert.deepEqual(managedAgents(config), [...names].sort());
       for (const name of names) {
         const text = fs.readFileSync(path.join(agentsDir, name), 'utf8');
@@ -198,7 +198,7 @@ test('--prune-legacy moves exactly the retired agents to the run backup', () => 
     }
     assert.equal(fs.readFileSync(path.join(agentsDir, 'personal.md'), 'utf8'), contents['personal.md']);
     assert.equal(managedAgents(config).includes('personal.md'), false);
-    assert.equal(managedAgents(config).length, 15);
+    assert.equal(managedAgents(config).length, 14);
   } finally {
     fs.rmSync(config, {recursive: true, force: true});
   }
@@ -490,7 +490,7 @@ test('a symlinked agents directory confines resolved writes to its link target',
     assert.equal(result.status, 0, result.stderr);
     assert.equal(fs.lstatSync(link).isSymbolicLink(), true);
     const names = managedAgents(config);
-    assert.equal(names.length, 15);
+    assert.equal(names.length, 14);
     assert.deepEqual(fs.readdirSync(outside).sort(), [...names].sort());
     for (const name of names) assert.equal(fs.lstatSync(path.join(outside, name)).isFile(), true, name);
     assert.equal(fs.existsSync(path.join(config, 'victim.md')), false);
@@ -547,15 +547,15 @@ test('an unsafe --agents-dir role is rejected before backup, writes or state mut
   }
 });
 
-test('uses an alternate generated source and prunes only previously managed agents', () => {
+test('deployment backs up the retired managed worker and respects an alternate agent source', () => {
   const config = mk();
   try {
     const agentsDir = path.join(config, 'agents');
     fs.mkdirSync(agentsDir);
-    fs.writeFileSync(path.join(agentsDir, 'ghost.md'), 'managed stale');
+    fs.writeFileSync(path.join(agentsDir, 'builder-worker.md'), 'managed stale');
     fs.writeFileSync(path.join(agentsDir, 'personal.md'), 'user');
     fs.writeFileSync(path.join(config, 'stack-state.json'), JSON.stringify({
-      schemaVersion: 1, managedAgents: ['ghost.md'], plugins: {},
+      schemaVersion: 1, managedAgents: ['builder-worker.md'], plugins: {},
     }));
     const source = path.join(config, 'source-agents');
     fs.cpSync(path.join(root, 'myagents'), source, {recursive: true});
@@ -566,16 +566,16 @@ test('uses an alternate generated source and prunes only previously managed agen
 
     const result = run(config, ['--profile', 'work', '--agents-dir', source]);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /removed ghost\.md \(backed up\)/);
+    assert.match(result.stdout, /removed builder-worker\.md \(backed up\)/);
     assert.doesNotMatch(result.stdout, /removed personal\.md/);
-    assert.equal(fs.existsSync(path.join(agentsDir, 'ghost.md')), false);
+    assert.equal(fs.existsSync(path.join(agentsDir, 'builder-worker.md')), false);
     assert.equal(fs.readFileSync(path.join(agentsDir, 'personal.md'), 'utf8'), 'user');
     assert.match(fs.readFileSync(path.join(agentsDir, 'analyst.md'), 'utf8'), /Alternate generated analyst/);
-    assert.equal(managedAgents(config).includes('ghost.md'), false);
-    assert.equal(managedAgents(config).length, 15);
+    assert.equal(managedAgents(config).includes('builder-worker.md'), false);
+    assert.equal(managedAgents(config).length, 14);
     const backups = path.join(config, 'stack-backups');
     const stamp = fs.readdirSync(backups)[0];
-    assert.equal(fs.readFileSync(path.join(backups, stamp, 'agents', 'ghost.md'), 'utf8'), 'managed stale');
+    assert.equal(fs.readFileSync(path.join(backups, stamp, 'agents', 'builder-worker.md'), 'utf8'), 'managed stale');
     const personalBackups = fs.readdirSync(backups, {recursive: true})
       .filter(name => name.endsWith(`${path.sep}personal.md`) || name === 'personal.md');
     assert.deepEqual(personalBackups, []);

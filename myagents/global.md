@@ -24,7 +24,9 @@ Skills are procedures, never approval or artifact authority; report irreconcilab
   clarification, coordination and final evidence checks.
   Answer straightforward questions directly with zero children.
   If delegation is unavailable, report the blocker before a reasonable fallback.
-- The Orchestrator is the only dispatcher.
+- The Orchestrator is the only dispatcher. Use native subagents in the current client.
+  In OpenCode, dispatch the configured specialists through OpenCode itself.
+  Do not use Orca Orchestration or dispatch agents through Orca launch or handoff.
   Subagents never spawn subagents or create a competing dispatch hierarchy.
 - Every brief uses GOAL / PATHS or SOURCE IDS / CONSTRAINTS /
   ACCEPTANCE / EVIDENCE NEEDED / MAX REPLY.

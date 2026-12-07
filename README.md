@@ -53,7 +53,6 @@ The roster is defined in [`myagents/roles.json`](myagents/roles.json); deploymen
 | `planner-hard` | High-risk, cross-system planning |
 | `builder-simple` | Small isolated code, test and documentation changes |
 | `builder-medium` | Ordinary multi-file implementation and refactoring |
-| `builder-worker` | OpenCode primary entry point for a local worker; reuses the medium Builder mapping |
 | `builder-hard` | Long-horizon changes, migrations and complex debugging |
 | `reviewer` | Substantive read-only code review and test evidence |
 | `reviewer-independent` | Separate-model review and high-risk second opinions |
@@ -76,7 +75,7 @@ Adaptive routing starts with the lightest route justified by risk:
 
 The Orchestrator is the only dispatcher. `subagent-driven-development` and `implement-spec` are disabled dispatch skills; leaf agents cannot spawn children. Reviewers cannot edit, but permitted shell checks are not a hard read-only sandbox.
 
-The shared workflow is provider-neutral: straightforward answers may use zero children; known fixes use one Builder, with failed checks returned to that owner. Resolve review roles from the local profile. A second reasoning variant is not a second model; opaque gateway aliases leave independence unverified. Local workers use one supervised level, initially at most two nonoverlapping writers. `builder-worker` is OpenCode-only; Codex keeps the existing Builder specialists, and work Codex specialists inherit their session model/provider.
+The shared workflow is provider-neutral: straightforward answers may use zero children; known fixes use one Builder, with failed checks returned to that owner. Resolve review roles from the local profile. A second reasoning variant is not a second model; opaque gateway aliases leave independence unverified. Delegate through the current client’s native subagents. OpenCode uses its configured specialists, with one level of delegation and at most two independent writers. Orca Orchestration and Orca worker launches are disabled by the workflow instructions. Work Codex specialists inherit their session model and provider.
 
 ## Profiles
 

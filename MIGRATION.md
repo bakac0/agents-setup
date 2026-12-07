@@ -2,7 +2,7 @@
 
 This revision replaces the previous flat agent set with generated configuration, ownership-tracked deployment and read-only diagnostics. Start with the [README installation preview](README.md#install-or-update); inspect changes before applying them to the server used by OpenChamber. Nothing here claims Windows or live plugin activation has been verified.
 
-## Roster: 18 → 14, plus the OpenCode worker entry point
+## Roster: 18 → 14
 
 The canonical names are in [`myagents/roles.json`](myagents/roles.json). Update saved dispatch targets and personal instructions using this mapping:
 
@@ -11,7 +11,6 @@ The canonical names are in [`myagents/roles.json`](myagents/roles.json). Update 
 | `orchestrator` | `orchestrator` | Single routing authority; no self-dispatch |
 | `planner`, `planner-hard` | Same names | Shared body, separate assignments |
 | `builder-simple`, `builder-medium`, `builder-hard` | Same names | Shared body, scoped complexity tiers |
-| No primary Builder entry point | `builder-worker` | OpenCode primary role, shared Builder body and medium mapping; not a Codex specialist |
 | `builder-expert` | `builder-hard` | Exceptional work folds into the hard tier |
 | `reviewer`, `reviewer-independent` | Same names | Shared body, separate review assignments |
 | `reviewer-fast` | `reviewer` | Removed fast tier |
@@ -23,6 +22,8 @@ The canonical names are in [`myagents/roles.json`](myagents/roles.json). Update 
 Model IDs are not copied into documentation. Read `profiles/work.json` or `profiles/home.json`, including `translator.model`. Doctor validates coverage and optionally checks catalog presence; it does not print per-role effective assignments or prove inference works.
 
 ## Agent sources and ownership
+
+Delegate through OpenCode’s native subagents. If a previous deployment installed a managed `builder-worker.md`, the next OpenCode deployment backs it up and removes it.
 
 Shared instructions now deploy from `myagents/global.md`, not the setup checkout's `AGENTS.md`. The latter stays repository-local and forbids agent-maintained project memory here. Consuming projects follow their own policy and the shared first-use `.projectmem/{plans,decisions,evidence}/` convention; product documentation remains in `docs/`. Do not overwrite existing project policy.
 

@@ -1,6 +1,6 @@
 # Workflow verification and acceptance
 
-This page separates fixture evidence from live acceptance. Passing stubs do not prove model inference, live worker supervision or native Windows/WSL integration. Use synthetic content only. Perform live operations only with workplace and account authorization.
+This page separates fixture evidence from live acceptance. Passing stubs do not prove model inference, live subagent dispatch or native Windows/WSL integration. Use synthetic content only. Perform live operations only with workplace and account authorization.
 
 ## Observed local checks
 
@@ -10,7 +10,6 @@ On 2026-12-07, in this checkout on macOS with Node **v26.3.1**:
 |---|---|
 | `npm test` | Exit 0; 163 tests, 159 passed, 0 failed, 4 skipped (local macOS, Node v26.3.1). Node 22.20/24 and Windows counts come from CI |
 | `npm run lint` | Exit 0; `node --check` passed for `bin/*.mjs` and `bin/lib/*.mjs` |
-| `orca repo add --help`, `orca terminal create --help`, `orca agent launch --help`, `orca agent installed --help` | Previously observed exit 0; local command syntax inspected, no workspace or agent launched |
 | `npm ci` | **Not run**: `node_modules` was already present; no dependency installation/network-parity result claimed |
 
 The existing CI matrix remains Ubuntu/macOS/Windows × Node **22.20/24**, running `npm ci`, `npm test` and `npm run lint`. No secret-dependent or live integration job was added. Those matrix runs were **not observed here**. Local Node 26 output is not evidence of Node 22/24 execution. The lint command is a syntax check, not a style audit.
@@ -31,7 +30,7 @@ Test names below are existing exact names or identifying name prefixes. Commands
 | Acceptance case | Fixture tests and command | What the evidence establishes / remaining gap |
 |---|---|---|
 | **Profile separation** | `node --test bin/deploy-config.test.mjs bin/doctor.test.mjs` — `work injects every model, persists profile and is idempotent`; home equivalent; `flag overrides environment which overrides persisted profile`; `home-only-catalog validates only the selected profile without inference`; selected-profile diagnostics | Separate temporary configurations and selected-profile diagnostics are fixture-backed. Real per-host installation and authorization remain **UNVERIFIED**. |
-| **Shared engineering workflow** | `node --test bin/agents.test.mjs bin/deploy-codex.test.mjs bin/model-identity.test.mjs bin/doctor.test.mjs` — `direct-question-route permits zero children and keeps repair ownership explicit`; `builder-worker routing stays supervised and limited to nonoverlapping writers`; `shared routing and review instructions are provider-neutral`; `worker-primary-codex-excluded keeps every Builder subagent but generates no worker specialist`; `codex-work-inherits leaves model and reasoning effort to the session`; `alias-and-variant-identity` tests; `installed-model-drift reports configured and installed variants`; `source-policy-not-runtime labels permission validation without claiming enforcement` | Generated policy/mapping contracts are covered. Zero-child behavior, real one-Builder repair, live worker reporting, actual child prohibition and integrated concurrent results remain **UNVERIFIED** until exercised on a disposable project. Source policy is not a sandbox. |
+| **Shared engineering workflow** | `node --test bin/agents.test.mjs bin/deploy-codex.test.mjs bin/model-identity.test.mjs bin/doctor.test.mjs` — `direct-question-route permits zero children and keeps repair ownership explicit`; `delegation uses native subagents and forbids Orca orchestration`; `shared routing and review instructions are provider-neutral`; `Codex deploy preserves all Builder specialists`; `codex-work-inherits leaves model and reasoning effort to the session`; `alias-and-variant-identity` tests; `installed-model-drift reports configured and installed variants`; `source-policy-not-runtime labels permission validation without claiming enforcement` | Generated policy/mapping contracts are covered. Zero-child behavior, real one-Builder repair, native subagent reporting, enforcement of the child spawning restriction and integrated concurrent results remain **UNVERIFIED** until exercised on a disposable project. Source policy is not a sandbox. |
 | **Quality and rollout** | `npm test`; `npm run lint`; `node --test bin/install.test.mjs bin/state.test.mjs bin/deploy-config.test.mjs` — `finalize records setup revision and observed versions after plugin resolution`; `reproducibility observation upgrades old state and tolerates unavailable tools`; profile deploy/restore preservation tests | Observed checks are above. [README](../README.md) and [migration](../MIGRATION.md) cover installation/update, profiles, deployment, backups and rollback. `npm ci`, fresh CI matrix results, substantive independent review and the live/platform checks below are not claimed complete. |
 
 ## Operator checks still UNVERIFIED
@@ -51,17 +50,9 @@ Run only each host's column from the setup checkout:
 
 Expected: preview makes no installation/config writes; each real deployment saves its profile and correct translator; selected-profile catalog inspection performs no inference. Record `setupRevision` and `observedVersions` from each `<config>/stack-state.json`, plus any warnings. Catalog presence is not authenticated inference.
 
-### Actual engineering behavior and worker permissions
+### Native OpenCode delegation
 
-On a disposable product fixture, ask a straightforward code question: expect zero children. Request a known small bug fix: expect one Builder, a reproduction/regression check and a passing targeted rerun; failed checks go back to that owner. Authorize model use separately; no quota fallback to a paid route.
-
-```bash
-orca agent installed
-orca agent launch --agent opencode2 --worktree "path:<project>" --focus --json
-orca skills get orchestration --full
-```
-
-Expected: the installed ID exists; select OpenCode's internal `builder-worker` role and verify its actual provider/model/variant, worktree and ability to report. Program selection is `--agent opencode2`, not `--model`. `agent launch` alone proves no supervision: use the installed Run/task/worker guide for a supervised worker and retain its report. Verify configured child prohibition at runtime rather than inferring it from generated policy. For two genuinely independent edits, assign nonoverlapping paths to at most two writers, obtain both reports and run the combined fixture's checks. Otherwise use one Builder. Do not create work just to exercise concurrency.
+In a disposable project, open OpenCode with the `orchestrator` role. Ask a straightforward question and verify that it starts zero children. Request a small known fix and verify that one configured Builder runs as an OpenCode subagent, returns its result to the coordinator and runs the relevant check. For parallel fixes, verify that independent Builders own separate paths. Confirm that the coordinator uses OpenCode’s subagent facility for all dispatches.
 
 ### Native Windows and WSL, separately
 
@@ -69,7 +60,6 @@ Run `npm test` and `npm run lint` on native Windows and in WSL, then run the app
 
 ## Known contract gaps and UNVERIFIED limits
 
-- **Live Orca:** actual installed program IDs, launch/handoff and supervised completion are **UNVERIFIED**. The current [orchestration page](https://orca.dev/docs/cli/orchestration) names `opencode2`; the installed list remains authoritative.
 - **Platforms:** native Windows and WSL integration are **UNVERIFIED** locally.
 - **Runtimes:** Node 22.20 and 24 were not run locally; only the declared CI matrix covers them, and fresh matrix results were not observed.
-- **Engineering behavior:** authenticated inference, provider/model availability and live routing/worker behavior remain **UNVERIFIED** as described above.
+- **Engineering behavior:** authenticated inference, provider/model availability and live routing and subagent behavior remain **UNVERIFIED** as described above.

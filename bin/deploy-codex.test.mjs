@@ -72,10 +72,8 @@ test('Codex-only dry run can preview a fresh CODEX_HOME without invoking Codex',
   assert.equal(fs.existsSync(opencodeHome), false);
 });
 
-test('worker-primary-codex-excluded keeps every Builder subagent but generates no worker specialist', t => {
-  const roles = JSON.parse(fs.readFileSync(path.join(root, 'myagents/roles.json'), 'utf8')).roles;
-  assert.equal(roles.find(role => role.name === 'builder-worker')?.mode, 'primary');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-codex-worker-'));
+test('Codex deploy preserves all Builder specialists', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-codex-builders-'));
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   deployCodex({codexHome: dir, profile: 'home', uv: 'uv', existingMcp: ['context7', 'serena']});
   const agents = fs.readdirSync(path.join(dir, 'agents'));
@@ -86,8 +84,6 @@ test('worker-primary-codex-excluded keeps every Builder subagent but generates n
 });
 
 test('codex-work-inherits leaves model and reasoning effort to the session', t => {
-  const profile = JSON.parse(fs.readFileSync(path.join(root, 'profiles/work.json'), 'utf8'));
-  assert.equal(profile.agents['builder-worker']?.model, profile.agents['builder-medium'].model);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-codex-work-'));
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   deployCodex({codexHome: dir, profile: 'work', uv: 'uv', existingMcp: ['context7', 'serena']});

@@ -1262,14 +1262,6 @@
       "body": "builder.md"
     },
     {
-      "name": "builder-worker",
-      "description": "Primary-capable Builder for a supervised local worker in a separate worktree; reports results and never spawns children.",
-      "mode": "primary",
-      "steps": 38,
-      "permissions": "builder",
-      "body": "builder.md"
-    },
-    {
       "name": "reviewer",
       "description": "Thorough read-only evidence-based code review with model identity resolved from the active profile.",
       "mode": "subagent",
