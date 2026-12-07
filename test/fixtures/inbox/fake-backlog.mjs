@@ -143,20 +143,6 @@ if (args.length === 1 && args[0] === '--version') {
   const existing = tasks();
   const highest = existing.reduce((value, task) => Math.max(value, Number(task.id.match(/\d+$/)?.[0] || 0)), 0);
   const id = `TASK-${highest + 1}`;
-  if (process.env.FAKE_BACKLOG_CREATE_GATE) {
-    const gate = process.env.FAKE_BACKLOG_CREATE_GATE;
-    fs.mkdirSync(gate, {recursive: true});
-    fs.writeFileSync(path.join(gate, 'started'), '');
-    const deadline = Date.now() + 10000;
-    while (!fs.existsSync(path.join(gate, 'release'))) {
-      if (Date.now() >= deadline) throw Error('Timed out waiting for the fake Backlog create gate.');
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
-    }
-  }
-  if (process.env.FAKE_BACKLOG_FAIL_BEFORE_CREATE === '1') {
-    process.stderr.write('simulated transient failure before task creation\n');
-    process.exit(1);
-  }
   writeTask({
     file: path.join(cwd, 'backlog', 'tasks', `${id}.md`),
     id,
@@ -167,12 +153,7 @@ if (args.length === 1 && args[0] === '--version') {
     acceptanceText: '',
     acceptanceCriteria: [],
   });
-  if (process.env.FAKE_BACKLOG_FAIL_AFTER_CREATE === '1') {
-    process.stderr.write('simulated crash after task creation\n');
-    process.exitCode = 1;
-  } else {
-    process.stdout.write(`Created task ${id}\n`);
-  }
+  process.stdout.write(`Created task ${id}\n`);
 } else if (args[0] === 'task' && args[1] === 'list') {
   const rows = tasks();
   if (args.includes('--json')) {

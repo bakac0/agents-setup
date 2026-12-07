@@ -64,6 +64,28 @@ test('triage rejects an invalid status without changing the task', t => {
   assert.equal(fs.readFileSync(file, 'utf8'), before);
 });
 
+test('successive title and status triage preserve metadata and user description edits', t => {
+  const world = makeWorld(t);
+  initInbox(world);
+  createTask(world, 'Original title', {
+    description: 'Original description\n<!-- agents-setup-metadata\n{"project":"app","issue":"ABC-123"}\n-->',
+    reference: 'https://example.test/tasks/42',
+  });
+  const [file] = taskFiles(world);
+  const beforeTitle = fs.readFileSync(file, 'utf8').replace('Original description', 'User-edited description');
+  fs.writeFileSync(file, beforeTitle);
+  const titleResult = runInbox(world, ['triage', '--task', 'TASK-1', '--title', 'Updated title']);
+  assert.equal(titleResult.status, 0, titleResult.stderr);
+  const afterTitle = fs.readFileSync(file, 'utf8');
+  assert.equal(afterTitle, beforeTitle.replace('title: "Original title"', 'title: "Updated title"'));
+
+  const beforeStatus = afterTitle.replace('User-edited description', 'User-edited description\nAdditional user notes');
+  fs.writeFileSync(file, beforeStatus);
+  const statusResult = runInbox(world, ['triage', '--task', 'TASK-1', '--status', 'Accepted']);
+  assert.equal(statusResult.status, 0, statusResult.stderr);
+  assert.equal(fs.readFileSync(file, 'utf8'), beforeStatus.replace('status: "New"', 'status: "Accepted"'));
+});
+
 test('brief prints a project handoff and warns when a source reference exists', t => {
   const world = makeWorld(t);
   initInbox(world);
@@ -165,6 +187,20 @@ test('init requires work profile, an absolute configured directory and ownership
   assert.match(mismatch.stderr, /configured inboxDir/);
   assert.equal(fs.existsSync(missing.inboxDir), false);
 });
+
+for (const [profile, deployedProfile] of [['work', 'home'], ['home', 'work']]) {
+  test(`init rejects resolved ${profile} and deployed ${deployedProfile} without inbox or config writes`, t => {
+    const world = makeWorld(t, {profile, deployedProfile});
+    const snapshot = () => fs.readdirSync(world.configDir).map(name => [name, fs.readFileSync(path.join(world.configDir, name), 'utf8')]);
+    const before = snapshot();
+    const result = runInbox(world, ['init', '--inbox-dir', world.inboxDir, '--confirm-work-owned']);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /requires resolved and deployed work profile/);
+    assert.ok(result.stderr.includes(`resolved ${profile}, deployed ${deployedProfile}`));
+    assert.equal(fs.existsSync(world.inboxDir), false);
+    assert.deepEqual(snapshot(), before);
+  });
+}
 
 test('all commands require a config file except help', t => {
   const world = makeWorld(t);
