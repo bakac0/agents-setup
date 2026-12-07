@@ -73,14 +73,11 @@ To disable translation without removing its plugin, set `enabled` to `false` in 
 
 ## Codex
 
-Ponytail for Codex is separate from the OpenCode plugin installation. In Codex, add the marketplace and plugin:
+`install-all` updates Codex when its CLI is on PATH. It writes the shared rules and lead instructions to the managed block in `AGENTS.md`, generates specialists in `agents/`, registers missing Context7 and Serena servers, and installs Ponytail. The Codex directory comes from `CODEX_HOME` or defaults to `~/.codex`. Replaced files and retired managed roles are backed up under `stack-backups/` in that directory. Existing MCP registrations and unrelated local settings are preserved.
 
-```text
-codex plugin marketplace add DietrichGebert/ponytail
-codex plugin add ponytail@ponytail
-```
+Home specialists use the OpenAI model IDs and effort settings from the profile. Work specialists inherit the Codex session's model and provider. The LiteLLM aliases, translator and per-agent permission guards are specific to OpenCode. Codex applies role limits through instructions and inherits permissions from the parent session.
 
-Then open `/hooks` interactively and **trust both lifecycle hooks**. This human trust step is not automated or verified by this repository. Shared rules and ordinary skills do not transfer OpenCode agent frontmatter, translator hooks or OpenCode permission toggles into Codex.
+In a new Codex session, open `/hooks` and review and trust both Ponytail lifecycle hooks to activate them.
 
 ## Verification boundary
 

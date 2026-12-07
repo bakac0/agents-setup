@@ -1,6 +1,6 @@
 # Engineering agent stack
 
-A shared engineering environment with OpenCode v2 as the execution engine and OpenChamber as the UI. Codex shares the rules and installed skills, but not OpenCode's generated agent configuration or translator plugin. This repository owns local adaptations, installation orchestration, diagnostics, and migration; upstream package managers own their components.
+A shared engineering environment for OpenCode v2 and Codex. Both clients use the same engineering rules, role sources and skill manifest. The installer generates each client's native configuration.
 
 ## Install or update
 
@@ -11,14 +11,14 @@ bash bin/install-all.sh --profile work --dry-run
 bash bin/install-all.sh --profile work
 ```
 
-PowerShell equivalent (implemented, not yet verified on Windows):
+PowerShell equivalent:
 
 ```powershell
 & .\bin\install-all.ps1 --profile home --dry-run
 & .\bin\install-all.ps1 --profile home
 ```
 
-Both wrappers call `bin/install.mjs`. Requirements checked there: Node.js >=22.20.0, npm, Git, and stable OpenCode >=2.2.5 and <3. On POSIX, OpenCode tooling also requires curl. WSL must use Linux Node/npm, not an npm shim under `/mnt/c/`. If OpenCode is missing, standalone Playwright CLI and ast-grep installation can still run; OpenCode-dependent steps are skipped.
+Both wrappers call `bin/install.mjs`. The installer detects OpenCode and Codex on PATH and skips configuration for an absent client. If both are absent, it exits without installing anything. For an installed client, use Node.js >=22.20.0, npm and Git. OpenCode requires a stable version >=2.2.5 and <3. POSIX OpenCode tooling and uv bootstrapping require curl. In WSL, use Linux Node.js and npm.
 
 `--dry-run` prints operations without installing or writing configuration; it still checks prerequisites and reads the current environment. `node bin/install.mjs --help` prints the selected step plan without executing checks. Optional flags: `--with-rtk` enables the Codex-only RTK step; `--with-frontend-tools` prints the manual interactive Modern Web Guidance setup command, rather than running its wizard.
 
@@ -30,11 +30,11 @@ The installer deploys policy, generated agents and translator, synchronizes skil
 |---|---|---|
 | Ordinary skills | Vercel Skills CLI | Declare intent in `skills.json`; sync and scoped pruning |
 | OpenCode plugins | Native OpenCode plugin manager | Normalize registrations and record resolved versions |
-| Codex plugins | Codex | Document separate setup and interactive trust |
+| Codex plugins | Codex | Install Ponytail and leave hook trust to the user |
 | Python apps | uv | Launch the isolated Serena environment |
 | Node CLIs | npm | Install Playwright CLI, optional ast-grep and status-line dependencies |
 | System apps | winget / brew | Prefer system packages for optional RTK, with platform fallbacks |
-| MCP servers | Client configuration | Register Context7 and Serena in OpenCode |
+| MCP servers | Client configuration | Register Context7 and Serena in each installed client |
 | Local adaptations | This repository | Rules, generated agent sources, translator, wrappers and Doctor |
 
 See [`bin/install.mjs`](bin/install.mjs) for the authoritative ordered steps and [`docs/optional-tools.md`](docs/optional-tools.md) for tool selection. The installer does not install OpenChamber or Codex or initialize Git projects.
@@ -123,7 +123,7 @@ The [CI workflow](.github/workflows/ci.yml) declares Ubuntu, macOS and Windows Ã
 
 ## Known limits
 
-- **UNVERIFIED:** Windows installation, junction behavior and target-machine integration.
+- **UNVERIFIED:** Windows junction behavior and integration on other target machines.
 - **UNVERIFIED:** live translator/Ponytail activation on the actual OpenChamber/OpenCode server and end-to-end translation with authenticated models.
 - **UNVERIFIED:** Codex lifecycle-hook trust and effective RTK rewriting on the target machine.
 - **UNVERIFIED:** context-mode integration, sensitive-output handling and workload-specific savings.

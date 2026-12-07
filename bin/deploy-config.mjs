@@ -56,11 +56,11 @@ function entryType(file) {
   }
 }
 
-function atomicWrite(file, content) {
+export function atomicWrite(file, content, mode) {
   fs.mkdirSync(path.dirname(file), {recursive: true});
   const temp = `${file}.${process.pid}.tmp`;
   try {
-    fs.writeFileSync(temp, content, {flag: 'wx'});
+    fs.writeFileSync(temp, content, {flag: 'wx', mode});
     fs.renameSync(temp, file);
   } finally {
     if (fs.existsSync(temp)) fs.unlinkSync(temp);
@@ -100,14 +100,9 @@ function recoverInterruptedRestore(config, dryRun) {
   return recovered;
 }
 
-export function deployConfig({configDir, profile, dryRun = false, adopt = false, pruneLegacy = false, agentsDir: sourceAgentsDir}) {
-  const config = realpathWithMissingSegments(path.resolve(configDir));
-  const recoveredAgents = recoverInterruptedRestore(config, dryRun);
-  const selectedProfile = profile || resolveProfile({configDir: config});
-  const profileConfig = JSON.parse(fs.readFileSync(path.join(root, 'profiles', `${selectedProfile}.json`), 'utf8'));
-  const models = profileConfig.agents;
-  const agentsDir = path.resolve(config, 'agents');
-  const source = path.resolve(sourceAgentsDir || path.join(root, 'myagents'));
+export function renderStackAgents(profile, sourceDir) {
+  const profileConfig = JSON.parse(fs.readFileSync(path.join(root, 'profiles', `${profile}.json`), 'utf8'));
+  const source = path.resolve(sourceDir || path.join(root, 'myagents'));
   const roles = JSON.parse(fs.readFileSync(path.join(source, 'roles.json'), 'utf8'));
   const readMarkdown = directory => Object.fromEntries(
     fs.readdirSync(path.join(source, directory)).filter(name => name.endsWith('.md')).sort()
@@ -117,9 +112,18 @@ export function deployConfig({configDir, profile, dryRun = false, adopt = false,
     roles,
     bodies: readMarkdown('body'),
     partials: readMarkdown('partials'),
-    models,
-    profile: selectedProfile,
+    models: profileConfig.agents,
+    profile,
   });
+  return {roles: roles.roles, profileConfig, rendered};
+}
+
+export function deployConfig({configDir, profile, dryRun = false, adopt = false, pruneLegacy = false, agentsDir: sourceAgentsDir}) {
+  const config = realpathWithMissingSegments(path.resolve(configDir));
+  const recoveredAgents = recoverInterruptedRestore(config, dryRun);
+  const selectedProfile = profile || resolveProfile({configDir: config});
+  const agentsDir = path.resolve(config, 'agents');
+  const {profileConfig, rendered} = renderStackAgents(selectedProfile, sourceAgentsDir);
   if (!dryRun) fs.mkdirSync(agentsDir, {recursive: true});
   const realAgentsDir = realpathWithMissingSegments(agentsDir);
   const agents = Object.entries(rendered).map(([file, content]) => ({

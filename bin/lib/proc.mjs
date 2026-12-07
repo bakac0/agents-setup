@@ -32,7 +32,7 @@ export function run(command, args = [], {optional = false, env = process.env, cw
   return false;
 }
 
-export function capture(command, args = [], {env = process.env} = {}) {
+export function capture(command, args = [], {env = process.env, stdoutOnly = false} = {}) {
   const result = spawnSync(command, args, {
     env,
     encoding: 'utf8',
@@ -40,7 +40,7 @@ export function capture(command, args = [], {env = process.env} = {}) {
   });
   const output = `${result.stdout || ''}${result.stderr || ''}`;
   if (result.error || result.status !== 0) throw failure(command, args, result, output);
-  return output.trim();
+  return (stdoutOnly ? result.stdout || '' : output).trim();
 }
 
 function executable(file) {

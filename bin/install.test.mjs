@@ -24,6 +24,7 @@ const expected = [
   ['agents', 'Deploy agents and configuration'],
   ['skills', 'Install and prune skills'],
   ['python-mcp', 'Install Serena MCP server'],
+  ['codex', 'Deploy Codex configuration and plugins'],
   ['plannotator', 'Install Plannotator'],
   ['finalize', 'Refresh and verify OpenCode'],
 ];
@@ -505,7 +506,7 @@ test('direct deploy-config on an upgraded fixture still refuses without flags', 
   }
 });
 
-test('--help prints all 14 default plan entries without executing any command', () => {
+test('--help prints all default plan entries without executing any command', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-install-help-'));
   try {
     const fakeBin = path.join(dir, 'bin');
@@ -527,7 +528,7 @@ test('--help prints all 14 default plan entries without executing any command', 
     assert.equal(result.status, 0, result.stderr);
     assert.equal(fs.existsSync(log), false, 'help must not invoke an external command');
     const planLines = result.stdout.split('\n').filter(line => /^\s*\d+\. /.test(line));
-    assert.equal(planLines.length, 14, result.stdout);
+    assert.equal(planLines.length, expected.length, result.stdout);
     for (const [, title] of expected) assert.ok(result.stdout.includes(title), `missing plan title: ${title}`);
     assert.equal(fs.existsSync(path.join(dir, 'config')), false, 'help must not create configuration');
   } finally {

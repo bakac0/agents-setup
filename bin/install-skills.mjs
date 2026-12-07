@@ -17,20 +17,22 @@ const exists = file => {
   catch (error) {if (error.code === 'ENOENT') return false; throw error;}
 };
 
-function pathsFor(configDir) {
+function pathsFor(configDir, agents = ['opencode', 'codex']) {
   const home = os.homedir();
   return {
     home,
     managedState: path.join(home, '.agents', '.vercel-skillstack.json'),
     codexShared: path.join(home, '.agents', 'skills'),
-    openCodeRoot: path.join(configDir, 'skills'),
-    legacyCodexRoot: path.join(home, '.codex', 'skills'),
+    openCodeRoot: agents.includes('opencode') ? path.join(configDir, 'skills') : null,
+    legacyCodexRoot: agents.includes('codex') ? path.join(process.env.CODEX_HOME || path.join(home, '.codex'), 'skills') : null,
     globalLocks: [
       path.join(process.env.XDG_STATE_HOME || path.join(home, '.local', 'state'), 'skills', '.skill-lock.json'),
       path.join(home, '.agents', '.skill-lock.json'),
     ],
   };
 }
+
+const skillRoots = paths => [...new Set([paths.codexShared, paths.openCodeRoot, paths.legacyCodexRoot].filter(Boolean))];
 
 export function parseOptions(argv) {
   const options = {action: 'install', dryRun: false, migrateLegacy: false, prune: false, manifest: defaultManifest};
@@ -130,7 +132,7 @@ export function listLegacyConflicts(manifest, tracked = new Set(), stateNames = 
   const conflicts = [];
   for (const skill of manifest.skills) {
     if (tracked.has(skill.name) || known.has(skill.name)) continue;
-    for (const root of [paths.codexShared, paths.openCodeRoot, paths.legacyCodexRoot]) {
+    for (const root of skillRoots(paths)) {
       const candidate = path.join(root, skill.name);
       if (exists(candidate)) conflicts.push({name: skill.name, entry: candidate});
     }
@@ -150,7 +152,7 @@ function migrate(conflicts, paths) {
 }
 
 function backupSkill(name, paths, backupRoot) {
-  const source = [paths.codexShared, paths.openCodeRoot, paths.legacyCodexRoot]
+  const source = skillRoots(paths)
     .map(root => path.join(root, name))
     .find(exists);
   if (!source) return null;
@@ -196,23 +198,34 @@ The main installer calls this sync with pruning enabled.`);
 
 export function syncSkills({
   configDir = resolveConfigDir(), profile, prune = false, action = 'install',
-  dryRun = false, migrateLegacy = false, manifest = defaultManifest,
+  dryRun = false, migrateLegacy = false, manifest = defaultManifest, agents,
 } = {}) {
   if (!dryRun && process.env.SKILLS_CLI_TEST_MODE !== '1') ensureNodeVersion();
   const config = readManifest(manifest);
+  if (agents) config.agents = config.agents.filter(agent => agents.includes(agent));
   const selectedProfile = resolveProfile({configDir, flag: profile});
   const selected = {...config, skills: config.skills.filter(skill => !skill.profiles || skill.profiles.includes(selectedProfile))};
-  for (const skill of config.skills) {
-    if (!selected.skills.includes(skill)) say(`SKIP: ${skill.name} (profile: ${skill.profiles.join(', ')} only)`);
+  const preflight = action === 'preflight';
+  if (!preflight) {
+    for (const skill of config.skills) {
+      if (!selected.skills.includes(skill)) say(`SKIP: ${skill.name} (profile: ${skill.profiles.join(', ')} only)`);
+    }
+    say(`Vercel Skills CLI: ${config.cli} | scope: ${config.scope} | agents: ${config.agents.join(', ')}`);
   }
-  say(`Vercel Skills CLI: ${config.cli} | scope: ${config.scope} | agents: ${config.agents.join(', ')}`);
   if (action === 'list') {runCLI(['--yes', config.cli, 'ls', '-g'], {dryRun}); return;}
   if (action === 'check') {runCLI(['--yes', config.cli, 'check'], {dryRun}); return;}
 
-  const paths = pathsFor(configDir);
+  const paths = pathsFor(configDir, config.agents);
   const state = getState(paths);
   const tracked = trackedNames(paths);
   const legacy = listLegacyConflicts(selected, tracked, state.names, paths);
+  if (legacy.length && !dryRun && !migrateLegacy) {
+    const remedy = preflight
+      ? `Review them, then run node bin/install-skills.mjs --migrate-legacy --profile ${selectedProfile} from this checkout in the same environment to back them up and sync skills. Then rerun the main installer.`
+      : 'Review them, then rerun with --migrate-legacy to back them up before using Vercel.';
+    throw Error(`Legacy/untracked skill entries would conflict:\n${legacy.map(conflict => '  ' + conflict.entry).join('\n')}\n${remedy}`);
+  }
+  if (preflight) return;
   const activeNames = new Set(selected.skills.map(skill => skill.name));
   const ownedNames = new Set([...config.skills.map(skill => skill.name), ...state.names]);
   const installedNames = new Set([...tracked, ...state.names]);
@@ -224,9 +237,6 @@ export function syncSkills({
     for (const skill of selected.skills) runCLI(cliArgs(skill, config), {dryRun: true});
     for (const name of leftovers) say(`${prune ? 'REMOVE' : 'KEEP (use --prune)'}: ${name}`);
     return;
-  }
-  if (legacy.length && !migrateLegacy) {
-    throw Error(`Legacy/untracked skill entries would conflict:\n${legacy.map(conflict => '  ' + conflict.entry).join('\n')}\nReview them, then rerun with --migrate-legacy to back them up before using Vercel.`);
   }
   if (migrateLegacy && legacy.length) {
     say('Backing up old custom-managed skills (not deleting them) ...');

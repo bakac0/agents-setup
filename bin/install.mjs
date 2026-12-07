@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {deployConfig} from './deploy-config.mjs';
+import {atomicWrite, deployConfig} from './deploy-config.mjs';
+import {deployCodex, resolveCodexHome} from './deploy-codex.mjs';
 import {syncSkills} from './install-skills.mjs';
 import {resolveProfile} from './profile.mjs';
 import {backupDir, normalizePlugins, recordPluginVersions, resolveConfigDir, setSerenaIdleTimeout, updateCliJson} from './lib/config.mjs';
@@ -15,6 +16,8 @@ const state = {
   configDir: resolveConfigDir(),
   profile: null,
   hasOpenCode: false,
+  codex: null,
+  codexHome: resolveCodexHome(),
   uv: null,
   uvBootstrapScript: null,
   workDir: null,
@@ -80,6 +83,28 @@ function workDirectory() {
 const uvFallback = () => path.join(os.homedir(), '.local', 'bin', process.platform === 'win32' ? 'uv.exe' : 'uv');
 const findUv = () => which('uv') || which(uvFallback());
 
+async function ensureUv() {
+  if (state.uv) return state.uv;
+  const installed = findUv();
+  if (installed) return state.uv = installed;
+  const windows = process.platform === 'win32';
+  const script = path.join(workDirectory(), windows ? 'uv.ps1' : 'uv.sh');
+  const prepared = state.uvBootstrapScript || (windows && !state.dryRun ? await preflightWindowsUv(script) : null);
+  if (!prepared) await download(`https://astral.sh/uv/install.${windows ? 'ps1' : 'sh'}`, script);
+  runScript(prepared || script);
+  const uv = findUv() || (state.dryRun ? uvFallback() : null);
+  if (!uv) throw Error('uv installation failed: executable not found.');
+  return state.uv = uv;
+}
+
+function codexJson(args, env = process.env) {
+  try {
+    return JSON.parse(capture(state.codex, [...args, '--json'], {env, stdoutOnly: true}));
+  } catch {
+    throw Error(`Could not read Codex ${args.join(' ')} JSON output.`);
+  }
+}
+
 export async function preflightWindowsUv(script) {
   const policy = captureWindowsPowerShell('Get-ExecutionPolicy');
   const blocked = reason => Error(`Cannot bootstrap required uv: ${reason}. Install uv from an approved source (WinGet ID: astral-sh.uv), then rerun.`);
@@ -93,7 +118,7 @@ export async function preflightWindowsUv(script) {
   return script;
 }
 
-export function configurePonytail({configDir = state.configDir, dryRun = state.dryRun} = {}) {
+export function configurePonytail({configDir = state.configDir, dryRun = state.dryRun, openCode = true, codex = true} = {}) {
   const home = os.homedir();
   const file = path.join(home, '.config', 'ponytail', 'config.json');
   console.log(`Ponytail config: ${file}`);
@@ -106,8 +131,11 @@ export function configurePonytail({configDir = state.configDir, dryRun = state.d
       catch (error) {if (error.code !== 'EEXIST') throw error;}
     }
   }
-  const roots = [...new Set([path.join(configDir, 'skills'), path.join(home, '.config', 'opencode', 'skills'), path.join(home, '.agents', 'skills'), path.join(home, '.codex', 'skills')])];
-  const backup = path.join(backupDir(configDir), 'skills');
+  const roots = [...new Set([path.join(home, '.agents', 'skills'),
+    ...(openCode ? [path.join(configDir, 'skills'), path.join(home, '.config', 'opencode', 'skills')] : []),
+    ...(codex ? [path.join(resolveCodexHome(), 'skills')] : []),
+  ])];
+  const backup = path.join(backupDir(openCode ? configDir : resolveCodexHome()), 'skills');
   for (const [index, root] of roots.entries()) {
     const source = path.join(root, 'ponytail');
     try {fs.lstatSync(source);} catch (error) {if (error.code === 'ENOENT') continue; throw error;}
@@ -136,8 +164,12 @@ export const allSteps = [
     id: 'profile',
     title: 'Resolve profile',
     run() {
-      state.profile = resolveProfile({configDir: state.configDir, flag: profileFlag});
-      console.log(`Profile: ${state.profile}; config: ${state.configDir}`);
+      const openCode = which('opencode');
+      const codexHasProfile = state.codex && fs.existsSync(path.join(state.codexHome, 'stack-profile'));
+      const configDir = openCode && (!codexHasProfile || fs.existsSync(path.join(state.configDir, 'stack-profile')))
+        ? state.configDir : state.codexHome;
+      state.profile = resolveProfile({configDir, flag: profileFlag});
+      console.log(`Profile: ${state.profile}; config: ${configDir}`);
     },
   },
   {
@@ -145,8 +177,12 @@ export const allSteps = [
     title: 'Check OpenCode',
     async run() {
       state.hasOpenCode = Boolean(which('opencode'));
+      if (!state.dryRun) syncSkills({
+        configDir: state.hasOpenCode ? state.configDir : state.codexHome, profile: state.profile, action: 'preflight',
+        agents: skillClients(),
+      });
       if (!state.hasOpenCode) {
-        console.log('OpenCode not found; only standalone CLI tools will be updated.');
+        console.log('OpenCode not found; skipping OpenCode configuration.');
         return;
       }
       if (!state.dryRun && process.platform === 'win32' && !findUv()) {
@@ -207,7 +243,7 @@ export const allSteps = [
   {
     id: 'ponytail',
     title: 'Configure Ponytail',
-    run() {if (!withoutOpenCode()) configurePonytail();},
+    run() {configurePonytail({openCode: state.hasOpenCode, codex: Boolean(state.codex)});},
   },
   {
     id: 'mcp-context7',
@@ -244,9 +280,9 @@ export const allSteps = [
     id: 'skills',
     title: 'Install and prune skills',
     run() {
-      if (withoutOpenCode()) return;
-      syncSkills({configDir: state.configDir, profile: state.profile, prune: true, dryRun: state.dryRun});
-      applySkillPolicy({configDir: state.configDir, dryRun: state.dryRun});
+      syncSkills({configDir: state.hasOpenCode ? state.configDir : state.codexHome, profile: state.profile,
+        prune: true, dryRun: state.dryRun, agents: skillClients()});
+      if (state.hasOpenCode) applySkillPolicy({configDir: state.configDir, dryRun: state.dryRun});
     },
   },
   {
@@ -254,18 +290,7 @@ export const allSteps = [
     title: 'Install Serena MCP server',
     async run() {
       if (withoutOpenCode()) return;
-      const work = workDirectory();
-      const windows = process.platform === 'win32';
-      let uv = findUv();
-      if (!uv) {
-        const script = state.uvBootstrapScript || path.join(work, windows ? 'uv.ps1' : 'uv.sh');
-        if (!state.uvBootstrapScript) await download(`https://astral.sh/uv/install.${windows ? 'ps1' : 'sh'}`, script);
-        runScript(script);
-        uv = findUv();
-      }
-      if (!uv && state.dryRun) uv = uvFallback();
-      if (!uv) throw Error('uv installation failed: executable not found.');
-      state.uv = uv;
+      const uv = await ensureUv();
       const python = ['tool', 'run', '--isolated', '--python', '3.13'];
       // Isolated versioned caches leave running MCP environments and locked executables intact.
       run(uv, ['tool', 'run', '--isolated', '--refresh', '--python', '3.13', '--from', 'serena-agent@latest', 'serena', '--help']);
@@ -273,6 +298,39 @@ export const allSteps = [
         '--context', 'agent', '--project-from-cwd', '--open-web-dashboard', 'false'], {update: true});
       if (state.dryRun) console.log(`DRY RUN: setSerenaIdleTimeout ${state.configDir}`);
       else setSerenaIdleTimeout(state.configDir, path.join(state.configDir, 'cli-packages', 'node_modules', 'jsonc-parser'));
+    },
+  },
+  {
+    id: 'codex',
+    title: 'Deploy Codex configuration and plugins',
+    async run() {
+      if (!state.codex) {
+        console.log('Skipped: Codex is not installed.');
+        return;
+      }
+      const hadCodexHome = fs.existsSync(state.codexHome);
+      const existingMcp = hadCodexHome ? codexJson(['mcp', 'list']).map(server => server.name) : [];
+      const uv = existingMcp.includes('serena') ? state.uv : await ensureUv();
+      deployCodex({codexHome: state.codexHome, profile: state.profile, uv, existingMcp, dryRun: state.dryRun,
+        validateConfig(config) {
+          const validationHome = fs.mkdtempSync(path.join(workDirectory(), 'codex-config-'));
+          atomicWrite(path.join(validationHome, 'config.toml'), config, 0o600);
+          const servers = codexJson(['mcp', 'list'], {...process.env, CODEX_HOME: validationHome});
+          if (!['context7', 'serena'].every(name => servers.some(server => server.name === name))) {
+            throw Error('Codex did not read both MCP registrations from the proposed configuration.');
+          }
+        },
+      });
+      const {marketplaces} = state.dryRun && !hadCodexHome ? {marketplaces: []} : codexJson(['plugin', 'marketplace', 'list']);
+      const marketplace = marketplaces.find(item => item.name === 'ponytail');
+      if (!marketplace) run(state.codex, ['plugin', 'marketplace', 'add', 'DietrichGebert/ponytail']);
+      else if (marketplace.marketplaceSource?.source !== 'https://github.com/DietrichGebert/ponytail.git') {
+        throw Error('Existing Codex marketplace named ponytail has a different source.');
+      }
+      if (!marketplace || !codexJson(['plugin', 'list', '--marketplace', 'ponytail']).installed.some(plugin => plugin.pluginId === 'ponytail@ponytail')) {
+        run(state.codex, ['plugin', 'add', 'ponytail@ponytail']);
+      }
+      console.log('In Codex, review the Ponytail lifecycle hooks in /hooks to activate them.');
     },
   },
   {
@@ -305,7 +363,10 @@ export const allSteps = [
     title: 'Install RTK',
     optional: true,
     async run() {
-      if (withoutOpenCode()) return;
+      if (!state.codex) {
+        console.log('Skipped: Codex is not installed.');
+        return;
+      }
       const windows = process.platform === 'win32';
       if (windows) {
         if (which('winget')) {
@@ -393,6 +454,10 @@ function printPlan(definitions = steps) {
   definitions.forEach((step, index) => console.log(`  ${index + 1}. ${step.title}${step.id === 'ast-grep' ? ' (optional; skipped when sg or ast-grep is already present)' : ''}`));
 }
 
+function skillClients() {
+  return [state.hasOpenCode ? 'opencode' : null, state.codex ? 'codex' : null].filter(Boolean);
+}
+
 function parseArgs(args) {
   const options = {dryRun: false, withRtk: false, withFrontendTools: false};
   for (let index = 0; index < args.length; index++) {
@@ -426,6 +491,12 @@ async function main() {
     printPlan(selectedSteps);
     if (!options.withFrontendTools) console.log('Modern Web Guidance skipped: frontend only; use --with-frontend-tools to install.');
     console.log('\n--help prints this dry plan only; no step is executed.');
+    return;
+  }
+  const codex = which('codex');
+  state.codex = codex && (/\.(cmd|bat)$/i.test(codex) ? path.basename(codex) : codex);
+  if (!state.codex && !which('opencode')) {
+    console.log('Neither Codex nor OpenCode is installed; nothing to configure.');
     return;
   }
   profileFlag = options.profile;
