@@ -84,19 +84,19 @@ The shared workflow is provider-neutral: straightforward answers may use zero ch
 
 Selection precedence: `--profile work|home` > `AGENT_STACK_PROFILE` > `<config>/stack-profile`. Initial installation requires a selection. `<config>` resolves from `OPENCODE_CONFIG_DIR`, otherwise `$XDG_CONFIG_HOME/opencode`, otherwise `~/.config/opencode`. Switching profiles redeploys the translator configuration, backing up changed files rather than preserving old settings in place.
 
-Home uses its local ChatGPT authorization; quota failure does not authorize a metered API fallback. A switch away from deployed work revokes inbox intake; returning to work requires explicit re-enablement. Installation alone never enables intake or installs Backlog.md.
+Home uses its local ChatGPT authorization; quota failure does not authorize a metered API fallback. Profile switching no longer revokes or otherwise changes a local inbox. Installation alone never initializes an inbox or installs Backlog.md.
 
 ## Optional work inbox
 
-Keep a private, work-owned inbox outside repositories and cloud sync. The recommended default location is `~/WorkInbox`; set its absolute path in `<config>/work-inbox.json` using [`examples/work-inbox.json`](examples/work-inbox.json). Provision Backlog.md **1.57.4** locally and review the [operator guide](docs/work-inbox.md) before opting in:
+Keep a private, work-owned Backlog.md inbox outside repositories and cloud sync. The recommended location is `~/WorkInbox`; set its absolute path in `<config>/work-inbox.json` using [`examples/work-inbox.json`](examples/work-inbox.json). Provision Backlog.md **1.57.4** locally and review the [operator guide](docs/work-inbox.md):
 
 ```bash
-node bin/inbox.mjs init --profile work --inbox-dir /absolute/path/WorkInbox --confirm-work-owned
-node bin/inbox.mjs enable --profile work
-node bin/inbox.mjs listen --profile work
+node bin/inbox.mjs init --inbox-dir /absolute/path/WorkInbox --confirm-work-owned --profile work
+node bin/inbox.mjs list --profile work
+node bin/inbox.mjs board --profile work
 ```
 
-The first initialization requires both `--inbox-dir` and `--confirm-work-owned`; re-initializing the configured directory needs neither flag. Only the foreground Slack listener needs `AGENT_STACK_SLACK_BOT_TOKEN` and `AGENT_STACK_SLACK_APP_TOKEN`, injected from the work environment or credential store. Manual capture, list and board need no Slack credentials or model. Ctrl-C stops the listener; `node bin/inbox.mjs disable --profile work` disables intake and retains data. The terminal board is the signed-out Orca baseline; the community panel is optional, unreviewed and full-access. See [acceptance evidence and live checks](docs/workflow-verification.md) for remaining verification and known implementation gaps.
+Initialization requires the resolved and deployed work profile, an absolute configured directory and explicit ownership confirmation. Create tasks with `backlog task create`, then use `triage` to set their title, status, project or issue and `brief` to print a project-specific handoff. List, board, triage and brief require only the config file. There is no background process or automatic intake. The terminal board is the signed-out Orca baseline; the community panel is optional, unreviewed and full-access. See [acceptance evidence and live checks](docs/workflow-verification.md) for remaining verification and known implementation gaps.
 
 ## Diagnostics
 
@@ -139,7 +139,7 @@ context-mode is opt-in, local-only, and not installed by this stack. **Never ena
 
 ## Testing and CI
 
-Run `npm ci` to install pinned development dependencies, then `npm test` and `npm run lint`. [`bin/test.mjs`](bin/test.mjs) discovers top-level `bin/*.test.mjs`. Tests cover generation/permissions, deployment/restore, configuration edits, skill policy, translator fail-open behavior, Doctor and inbox/Slack lifecycle with isolated fixtures/stubs.
+Run `npm ci` to install pinned development dependencies, then `npm test` and `npm run lint`. [`bin/test.mjs`](bin/test.mjs) discovers top-level `bin/*.test.mjs`. Tests cover generation/permissions, deployment/restore, configuration edits, skill policy, translator fail-open behavior, Doctor and the local inbox CLI with isolated fixtures/stubs.
 
 The [CI workflow](.github/workflows/ci.yml) declares Ubuntu, macOS and Windows × Node 22.20 and 24, running `npm ci`, `npm test` and `npm run lint`. This is a configured matrix, not a claim that those jobs have passed. Tests do not prove real package installation, live plugin activation, provider authentication, model quality or rendered browser correctness. See the [workflow verification matrix](docs/workflow-verification.md).
 

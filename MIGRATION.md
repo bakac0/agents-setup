@@ -59,34 +59,24 @@ The active profile supplies `translator.model`. Deployment writes `<config>/plug
 
 Explicit skill-toggle choices and legacy toggle files are preserved. Use the [standalone skill wrappers](README.md#skills) when resolving legacy install conflicts. Ordinary skills remain Vercel-owned; local adaptations do not replace upstream package managers.
 
-## Upgrade from a pre-inbox setup
+## Local work inbox
 
-Use the [separate work/home installation commands](README.md#install-or-update) on each host, including preview and Doctor. Existing installations need no inbox configuration. Disabled or absent work intake is normal; the installer neither installs Backlog.md nor provisions Slack credentials. Older `stack-state.json` files remain readable. Installer finalization adds `setupRevision` and `observedVersions` for comparison across hosts; unavailable probes remain `null`.
+Use the [separate work/home installation commands](README.md#install-or-update) on each host, including preview and Doctor. Existing installations need no inbox configuration. The installer does not install Backlog.md. Older `stack-state.json` files remain readable. Installer finalization adds `setupRevision` and `observedVersions` for comparison across hosts; unavailable probes remain `null`.
 
-For opt-in work capture only, review [Work Inbox setup](docs/work-inbox.md), provision Backlog.md 1.57.4, adapt `examples/work-inbox.json` into `<config>/work-inbox.json`, then run:
-
-```bash
-node bin/inbox.mjs init --profile work --inbox-dir /absolute/path/WorkInbox --confirm-work-owned
-node bin/inbox.mjs enable --profile work
-node bin/inbox.mjs listen --profile work
-```
-
-The first initialization requires both `--inbox-dir` and `--confirm-work-owned`; re-initializing the configured directory needs neither flag. Never copy work credentials, inbox data or sessions to the home PC. A successful non-work deployment or restore of a home profile disables enabled intake and changes its generation. A stale work environment does not override the saved deployed home profile. Switching back to work does not resume capture: explicitly run `enable` again. Do not edit `enabled` to bypass this lifecycle.
-
-### Disable, recover or remove the inbox
-
-While work is still the resolved and deployed profile:
+For a local work list, review [Work Inbox setup](docs/work-inbox.md), provision Backlog.md 1.57.4, adapt the four-field `examples/work-inbox.json` into `<config>/work-inbox.json`, then run:
 
 ```bash
-node bin/inbox.mjs disable --profile work
-node bin/inbox.mjs status --profile work
+node bin/inbox.mjs init --inbox-dir /absolute/path/WorkInbox --confirm-work-owned --profile work
+node bin/inbox.mjs list --profile work
 ```
 
-Stop the foreground listener with Ctrl-C as well. Disabling retains Backlog cards, source markers, receipts and status. List/board remain usable without credentials. If already switched home, intake is revoked; the current `disable` command itself requires a deployed work profile. Do not re-enable simply to remove data.
+Every initialization requires both `--inbox-dir` and `--confirm-work-owned`. The config contains only `schemaVersion`, `inboxDir`, `backlogCli` and `projects`; adapt older configs to that shape. Create tasks with `backlog task create`, triage them explicitly and generate a brief only when handing work to a configured project. Never copy work inbox data or sessions to the home PC.
 
-To resume on work, explicitly enable, inspect `status`, then run `recover --profile work`. Recovery reconciles existing task markers with receipts; it is not an offline Slack replay service. Pending items without a confirmed creation may still need a repeated manual `capture` of the same source. Inspect blocked receipts and repair the actual source-marker/reference inconsistency before retrying. Keep receipts, including committed tombstones after archive/deletion. See [lock recovery](docs/work-inbox.md#recovery-and-locks) before using `recover --force`.
+Profile switching no longer revokes or otherwise changes `work-inbox.json` or Backlog data. Initialization still requires resolved and deployed work profiles; list, board, triage and brief require only a valid config file. There is no background process or automatic intake.
 
-There is no inbox uninstall command. For removal, first disable/revoke and stop the listener, then remove locally injected credentials or revoke the app credentials through the approved administrator process. Retain the private inbox and config for recovery unless the operator separately authorizes deletion under workplace retention policy. Removing the setup checkout or restoring older source is not a safe substitute for stopping a live consumer. No automatic deletion of inbox data, credentials or Backlog.md is performed.
+### Remove the local inbox
+
+There is no inbox uninstall command and no automatic deletion of inbox data or Backlog.md. Retain the private inbox and config unless removal is separately authorized under workplace retention policy. Deployment restore and source rollback do not remove or restore inbox task data.
 
 ## Rollback
 
