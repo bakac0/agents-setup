@@ -1,8 +1,0 @@
-{
-  "schemaVersion": 1,
-  "inboxDir": "/absolute/path/to/WorkInbox",
-  "backlogCli": "/absolute/path/to/backlog",
-  "projects": {
-    "product": "/absolute/path/to/product-repository"
-  }
-}

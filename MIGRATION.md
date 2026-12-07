@@ -24,7 +24,7 @@ Model IDs are not copied into documentation. Read `profiles/work.json` or `profi
 
 ## Agent sources and ownership
 
-Shared instructions now deploy from `myagents/global.md`, not the setup checkout's `AGENTS.md`. The latter stays repository-local and forbids agent-maintained project memory here. Consuming projects follow their own policy and the shared first-use `.projectmem/{plans,decisions,evidence}/` convention; product documentation remains in `docs/`. Do not overwrite existing project policy or copy work inbox contents into home projects.
+Shared instructions now deploy from `myagents/global.md`, not the setup checkout's `AGENTS.md`. The latter stays repository-local and forbids agent-maintained project memory here. Consuming projects follow their own policy and the shared first-use `.projectmem/{plans,decisions,evidence}/` convention; product documentation remains in `docs/`. Do not overwrite existing project policy.
 
 | Before | Now |
 |---|---|
@@ -59,24 +59,9 @@ The active profile supplies `translator.model`. Deployment writes `<config>/plug
 
 Explicit skill-toggle choices and legacy toggle files are preserved. Use the [standalone skill wrappers](README.md#skills) when resolving legacy install conflicts. Ordinary skills remain Vercel-owned; local adaptations do not replace upstream package managers.
 
-## Local work inbox
+## Installer state
 
-Use the [separate work/home installation commands](README.md#install-or-update) on each host, including preview and Doctor. Existing installations need no inbox configuration. The installer does not install Backlog.md. Older `stack-state.json` files remain readable. Installer finalization adds `setupRevision` and `observedVersions` for comparison across hosts; unavailable probes remain `null`.
-
-For a local work list, review [Work Inbox setup](docs/work-inbox.md), provision Backlog.md 1.57.4, adapt the four-field `examples/work-inbox.json` into `<config>/work-inbox.json`, then run:
-
-```bash
-node bin/inbox.mjs init --inbox-dir /absolute/path/WorkInbox --confirm-work-owned --profile work
-node bin/inbox.mjs list --profile work
-```
-
-Every initialization requires both `--inbox-dir` and `--confirm-work-owned`. The config contains only `schemaVersion`, `inboxDir`, `backlogCli` and `projects`; adapt older configs to that shape. Create tasks with `backlog task create`, triage them explicitly and generate a brief only when handing work to a configured project. Never copy work inbox data or sessions to the home PC.
-
-Profile switching no longer revokes or otherwise changes `work-inbox.json` or Backlog data. Initialization still requires resolved and deployed work profiles; list, board, triage and brief require only a valid config file. There is no background process or automatic intake.
-
-### Remove the local inbox
-
-There is no inbox uninstall command and no automatic deletion of inbox data or Backlog.md. Retain the private inbox and config unless removal is separately authorized under workplace retention policy. Deployment restore and source rollback do not remove or restore inbox task data.
+Use the [separate work/home installation commands](README.md#install-or-update) on each host, including preview and Doctor. Older `stack-state.json` files remain readable. Installer finalization adds `setupRevision` and `observedVersions` for comparison across hosts; unavailable probes remain `null`.
 
 ## Rollback
 

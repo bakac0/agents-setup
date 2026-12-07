@@ -537,12 +537,9 @@ if [ "$1" = plugin ] && [ "$2" = list ]; then printf 'ID  VERSION  SOURCE\\npony
     assert.deepEqual(recorded.observedVersions, {
       node: process.versions.node,
       opencode: '2.2.5',
-      backlog: null,
       orca: null,
       plugins: {personal: '1.0.0', ponytail: '5.3.3'},
     });
-    assert.equal(fs.existsSync(path.join(config, 'work-inbox.json')), false);
-    assert.equal(fs.existsSync(path.join(config, 'backlog')), false);
   } finally {
     fs.rmSync(dir, {recursive: true, force: true});
   }

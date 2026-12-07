@@ -56,20 +56,6 @@ for (const [profile, prefix] of [['work', 'litellm/'], ['home', 'openai/']]) {
   });
 }
 
-test('home deployment preserves local inbox configuration byte-identically', () => {
-  const config = mk();
-  try {
-    const inboxConfig = path.join(config, 'work-inbox.json');
-    const original = JSON.stringify({schemaVersion: 1, inboxDir: '/work/inbox', backlogCli: '/work/backlog', projects: {}}, null, 2) + '\n';
-    fs.writeFileSync(inboxConfig, original);
-    const result = run(config, ['--profile', 'home']);
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(fs.readFileSync(inboxConfig, 'utf8'), original);
-  } finally {
-    fs.rmSync(config, {recursive: true, force: true});
-  }
-});
-
 test('global-md-deployment preserves unmanaged text and allows consuming-project memory', () => {
   const config = mk();
   try {
@@ -647,27 +633,6 @@ test('restore copies the selected backup and untracks restored agents without de
     const restoreStamp = fs.readdirSync(backups).find(name => name.startsWith(`${stamp}-restore-`));
     assert.ok(restoreStamp);
     assert.equal(fs.readFileSync(path.join(backups, restoreStamp, 'agents', 'analyst.md'), 'utf8'), 'corrupted');
-  } finally {
-    fs.rmSync(config, {recursive: true, force: true});
-  }
-});
-
-test('home profile restore preserves local inbox configuration byte-identically', () => {
-  const config = mk();
-  try {
-    const stamp = '2026-01-01T00-00-00-000Z-home';
-    const backup = path.join(config, 'stack-backups', stamp);
-    fs.mkdirSync(backup, {recursive: true});
-    fs.writeFileSync(path.join(backup, 'stack-profile'), 'home\n');
-    fs.writeFileSync(path.join(config, 'stack-profile'), 'work\n');
-    fs.writeFileSync(path.join(config, 'stack-state.json'), JSON.stringify({schemaVersion: 1, managedAgents: [], plugins: {}}));
-    const inboxConfig = path.join(config, 'work-inbox.json');
-    const original = JSON.stringify({schemaVersion: 1, inboxDir: '/work/inbox', backlogCli: '/work/backlog', projects: {}}, null, 2) + '\n';
-    fs.writeFileSync(inboxConfig, original);
-    const result = run(config, ['--restore', stamp]);
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(fs.readFileSync(path.join(config, 'stack-profile'), 'utf8'), 'home\n');
-    assert.equal(fs.readFileSync(inboxConfig, 'utf8'), original);
   } finally {
     fs.rmSync(config, {recursive: true, force: true});
   }

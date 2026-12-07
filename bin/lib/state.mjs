@@ -76,20 +76,6 @@ function observedVersion(command, args, env) {
   }
 }
 
-function observedBacklogVersion(configDir, env) {
-  if (!configDir) return null;
-  try {
-    const config = JSON.parse(fs.readFileSync(path.join(configDir, 'work-inbox.json'), 'utf8').replace(/^\uFEFF/, ''));
-    const cli = config.backlogCli;
-    if (typeof cli !== 'string' || !path.isAbsolute(cli) || /\.(?:cmd|bat)$/i.test(cli) || /^npx(?:-cli)?(?:\.m?js|\.exe)?$/i.test(path.basename(cli))) return null;
-    return /\.m?js$/i.test(cli)
-      ? observedVersion(process.execPath, [cli, '--version'], env)
-      : observedVersion(cli, ['--version'], env);
-  } catch {
-    return null;
-  }
-}
-
 function fallbackRevision(root) {
   try {
     const {version} = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -99,7 +85,7 @@ function fallbackRevision(root) {
   }
 }
 
-export function recordReproducibility(state, {setupRoot: root = setupRoot, configDir, env = process.env} = {}) {
+export function recordReproducibility(state, {setupRoot: root = setupRoot, env = process.env} = {}) {
   validateState(state);
   const setupRevision = observedVersion('git', ['-C', root, 'describe', '--always', '--dirty'], env) || fallbackRevision(root);
   return {
@@ -108,7 +94,6 @@ export function recordReproducibility(state, {setupRoot: root = setupRoot, confi
     observedVersions: {
       node: process.versions.node,
       opencode: observedVersion('opencode', ['--version'], env),
-      backlog: observedBacklogVersion(configDir, env),
       orca: observedVersion('orca', ['--version'], env),
       plugins: {...state.plugins},
     },

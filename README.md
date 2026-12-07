@@ -12,7 +12,7 @@ Run from this checkout. Preview first, then use the same entry point to install 
 | `node bin/install.mjs --profile work` | `node bin/install.mjs --profile home` |
 | `node bin/doctor.mjs --profile work` | `node bin/doctor.mjs --profile home` |
 
-Run only the appropriate column on each host. Update the setup checkout through Git; do not sync inbox data, project memory, sessions or credentials between machines. Bash wrappers accept the same flags: `bash bin/install-all.sh --profile work`.
+Run only the appropriate column on each host. Update the setup checkout through Git; do not sync project memory, sessions or credentials between machines. Bash wrappers accept the same flags: `bash bin/install-all.sh --profile work`.
 
 PowerShell equivalent:
 
@@ -84,19 +84,7 @@ The shared workflow is provider-neutral: straightforward answers may use zero ch
 
 Selection precedence: `--profile work|home` > `AGENT_STACK_PROFILE` > `<config>/stack-profile`. Initial installation requires a selection. `<config>` resolves from `OPENCODE_CONFIG_DIR`, otherwise `$XDG_CONFIG_HOME/opencode`, otherwise `~/.config/opencode`. Switching profiles redeploys the translator configuration, backing up changed files rather than preserving old settings in place.
 
-Home uses its local ChatGPT authorization; quota failure does not authorize a metered API fallback. Profile switching no longer revokes or otherwise changes a local inbox. Installation alone never initializes an inbox or installs Backlog.md.
-
-## Optional work inbox
-
-Keep a private, work-owned Backlog.md inbox outside repositories and cloud sync. The recommended location is `~/WorkInbox`; set its absolute path in `<config>/work-inbox.json` using [`examples/work-inbox.json`](examples/work-inbox.json). Provision Backlog.md **1.57.4** locally and review the [operator guide](docs/work-inbox.md):
-
-```bash
-node bin/inbox.mjs init --inbox-dir /absolute/path/WorkInbox --confirm-work-owned --profile work
-node bin/inbox.mjs list --profile work
-node bin/inbox.mjs board --profile work
-```
-
-Initialization requires the resolved and deployed work profile, an absolute configured directory and explicit ownership confirmation. Create tasks with `backlog task create`, then use `triage` to set their title, status, project or issue and `brief` to print a project-specific handoff. List, board, triage and brief require only the config file. There is no background process or automatic intake. The terminal board is the signed-out Orca baseline; the community panel is optional, unreviewed and full-access. See [acceptance evidence and live checks](docs/workflow-verification.md) for remaining verification and known implementation gaps.
+Home uses its local ChatGPT authorization; quota failure does not authorize a metered API fallback.
 
 ## Diagnostics
 
@@ -113,7 +101,7 @@ Results: **PASS** = check satisfied, **WARN** = drift or optional setup needs at
 
 Checks include tools, profile coverage, deployed agents/instructions, ownership state, skills, config parsing, plugin registrations, translator files/config, MCP listings and permission invariants. IDs such as `agents.deployed`, `plugins.duplicates`, `translator.config` and `models` identify the failing area. Registration/listing is not proof of live plugin activation or functional MCP requests.
 
-Installer state at `<config>/stack-state.json` records `setupRevision` and `observedVersions.node`, `.opencode`, `.backlog`, `.orca` and `.plugins`. Unavailable tool probes are `null`; older state remains readable. These are observations, not pins or proof of runtime activation. Permission checks describe **source policy**, not runtime enforcement.
+Installer state at `<config>/stack-state.json` records `setupRevision` and `observedVersions.node`, `.opencode`, `.orca` and `.plugins`. Unavailable tool probes are `null`; older state remains readable. These are observations, not pins or proof of runtime activation. Permission checks describe **source policy**, not runtime enforcement.
 
 ## Skills
 
@@ -139,7 +127,7 @@ context-mode is opt-in, local-only, and not installed by this stack. **Never ena
 
 ## Testing and CI
 
-Run `npm ci` to install pinned development dependencies, then `npm test` and `npm run lint`. [`bin/test.mjs`](bin/test.mjs) discovers top-level `bin/*.test.mjs`. Tests cover generation/permissions, deployment/restore, configuration edits, skill policy, translator fail-open behavior, Doctor and the local inbox CLI with isolated fixtures/stubs.
+Run `npm ci` to install pinned development dependencies, then `npm test` and `npm run lint`. [`bin/test.mjs`](bin/test.mjs) discovers top-level `bin/*.test.mjs`. Tests cover generation/permissions, deployment/restore, configuration edits, skill policy, translator fail-open behavior and Doctor with isolated fixtures/stubs.
 
 The [CI workflow](.github/workflows/ci.yml) declares Ubuntu, macOS and Windows Ã— Node 22.20 and 24, running `npm ci`, `npm test` and `npm run lint`. This is a configured matrix, not a claim that those jobs have passed. Tests do not prove real package installation, live plugin activation, provider authentication, model quality or rendered browser correctness. See the [workflow verification matrix](docs/workflow-verification.md).
 
@@ -158,7 +146,7 @@ The [CI workflow](.github/workflows/ci.yml) declares Ubuntu, macOS and Windows Ã
 ## References
 
 - [Migration and rollback](MIGRATION.md), [shared engineering rules](myagents/global.md), [repository rules](AGENTS.md), [optional tools](docs/optional-tools.md)
-- [Work inbox operator guide](docs/work-inbox.md), [workflow verification](docs/workflow-verification.md)
+- [Workflow verification](docs/workflow-verification.md)
 - [OpenCode v2 plugin API](https://opencode.ai/v2/docs/build/plugins/), [OpenCode instructions](https://opencode.ai/docs/instructions/)
 - [Vercel Skills CLI](https://github.com/vercel-labs/skills), [Ponytail](https://github.com/DietrichGebert/ponytail)
 - [RTK supported agents](https://github.com/rtk-ai/rtk/blob/develop/docs/guide/getting-started/supported-agents.md), [context-mode](https://github.com/mksglu/context-mode)

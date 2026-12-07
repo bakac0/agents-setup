@@ -420,7 +420,7 @@ export const allSteps = [
         const list = opencodeListing('plugin');
         console.log(list);
         const recorded = recordPluginVersions(readState(state.configDir), list);
-        writeState(state.configDir, recordReproducibility(recorded, {configDir: state.configDir}));
+        writeState(state.configDir, recordReproducibility(recorded));
       }
       run('opencode', ['mcp', 'list']);
       console.log('Installed/updated. Context7 may request browser sign-in on its first lookup.');
