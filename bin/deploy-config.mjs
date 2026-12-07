@@ -7,8 +7,6 @@ import {resolveProfile} from './profile.mjs';
 import {renderAgents} from './lib/agents.mjs';
 import {backupDir, resolveConfigDir} from './lib/config.mjs';
 import {readState, statePath, writeState} from './lib/state.mjs';
-import {loadInboxContext, revokeInboxGenerationUnlocked} from './lib/inbox-config.mjs';
-import {withControlLockSync} from './lib/inbox-lock.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const start = '<!-- agent-stack:begin -->';
@@ -120,22 +118,7 @@ export function renderStackAgents(profile, sourceDir) {
   return {roles: roles.roles, profileConfig, rendered};
 }
 
-function withInboxDeploymentLock(config, profile, operation) {
-  if (!fs.existsSync(path.join(config, 'work-inbox.json'))) return operation();
-  const context = loadInboxContext({configDir: config, profile});
-  return withControlLockSync(context, {}, operation);
-}
-
-export function deployConfig(options) {
-  const config = realpathWithMissingSegments(path.resolve(options.configDir));
-  const profile = options.profile || resolveProfile({configDir: config});
-  if (!options.dryRun && profile !== 'work') {
-    return withInboxDeploymentLock(config, profile, () => deployConfigUnlocked(options));
-  }
-  return deployConfigUnlocked(options);
-}
-
-function deployConfigUnlocked({configDir, profile, dryRun = false, adopt = false, pruneLegacy = false, agentsDir: sourceAgentsDir}) {
+export function deployConfig({configDir, profile, dryRun = false, adopt = false, pruneLegacy = false, agentsDir: sourceAgentsDir}) {
   const config = realpathWithMissingSegments(path.resolve(configDir));
   const recoveredAgents = recoverInterruptedRestore(config, dryRun);
   const selectedProfile = profile || resolveProfile({configDir: config});
@@ -185,7 +168,6 @@ function deployConfigUnlocked({configDir, profile, dryRun = false, adopt = false
   if (collisions.length) {
     throw Error(`${dryRun ? 'DRY RUN: ' : ''}Unmanaged agent files collide with generated roles: ${collisions.sort().join(', ')}; rerun with --adopt to back up and take ownership`);
   }
-  if (!dryRun && selectedProfile !== 'work') revokeInboxGenerationUnlocked(config);
   const backup = backupDir(config);
   if (dryRun) console.log(`DRY RUN: backup directory before any write: ${backup}`);
   else {
@@ -307,9 +289,7 @@ export function restoreBackup({configDir, stamp, dryRun = false}) {
     }
     return {relative, source, target: path.join(config, relative), content};
   });
-  const restoredProfile = entries.find(entry => entry.relative === 'stack-profile')?.content.toString('utf8').trim();
   const publishRestore = () => {
-    if (!dryRun && restoredProfile === 'home') revokeInboxGenerationUnlocked(config);
     const journalPath = path.join(config, 'stack-restore.json');
     if (!dryRun) atomicWrite(journalPath, `${JSON.stringify({stamp, files: restored}, null, 2)}\n`);
     const safetyBackup = path.join(config, 'stack-backups', `${stamp}-restore-${process.pid}`);
@@ -341,7 +321,6 @@ export function restoreBackup({configDir, stamp, dryRun = false}) {
     }
     return {backup, restored};
   };
-  if (!dryRun && restoredProfile === 'home') return withInboxDeploymentLock(config, restoredProfile, publishRestore);
   return publishRestore();
 }
 

@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   calls,
-  capture,
+  createTask,
   fakeBacklog,
   initInbox,
   makeWorld,
@@ -13,7 +13,7 @@ import {
 } from '../test/fixtures/inbox/helpers.mjs';
 
 test('init uses the exact pinned Backlog arguments and verifies layout and statuses', t => {
-  const world = makeWorld(t, {enabled: false});
+  const world = makeWorld(t);
   initInbox(world);
   const invocations = calls(world);
   assert.deepEqual(invocations[0].args, ['--version']);
@@ -25,8 +25,7 @@ test('init uses the exact pinned Backlog arguments and verifies layout and statu
   const config = fs.readFileSync(path.join(world.inboxDir, 'backlog', 'config.yml'), 'utf8');
   assert.match(config, /^statuses: \["New", "Accepted", "Done", "Dismissed"\]$/m);
   assert.match(config, /^default_status: "New"$/m);
-  assert.ok(fs.existsSync(path.join(world.inboxDir, '.agents-setup', 'receipts')));
-  assert.ok(fs.existsSync(path.join(world.inboxDir, '.agents-setup', 'status.json')));
+  assert.equal(fs.existsSync(path.join(world.inboxDir, '.agents-setup')), false);
 });
 
 test('a Backlog version mismatch refuses initialization before creating the inbox', t => {
@@ -35,15 +34,6 @@ test('a Backlog version mismatch refuses initialization before creating the inbo
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Backlog\.md 1\.57\.4 is required; found 1\.57\.3/);
   assert.equal(fs.existsSync(world.inboxDir), false);
-});
-
-test('capture refuses Backlog version drift after initialization', t => {
-  const world = makeWorld(t);
-  initInbox(world);
-  const result = capture(world, 'Must not reach creation', {env: {FAKE_BACKLOG_VERSION: '1.57.3'}});
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /1\.57\.4 is required/);
-  assert.equal(calls(world).filter(call => call.args[1] === 'create').length, 0);
 });
 
 test('initialization refuses an upstream status layout drift', t => {
@@ -110,7 +100,7 @@ test('structured task listing rejects an incompatible JSON envelope', t => {
 test('board uses a plain task list when no interactive TTY is available', t => {
   const world = makeWorld(t);
   initInbox(world);
-  assert.equal(capture(world, 'Offline board item').status, 0);
+  createTask(world, 'Offline board item');
   const result = runInbox(world, ['board']);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Offline board item/);

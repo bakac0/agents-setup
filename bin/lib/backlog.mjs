@@ -10,35 +10,23 @@ export const INIT_ARGS = Object.freeze([
   '--backlog-dir', 'backlog', '--config-location', 'folder',
 ]);
 
-function sanitized(text) {
-  let result = String(text || '');
-  for (const name of ['AGENT_STACK_SLACK_BOT_TOKEN', 'AGENT_STACK_SLACK_APP_TOKEN']) {
-    const value = process.env[name];
-    if (value) result = result.replaceAll(value, '[secret]');
-  }
-  return result;
-}
-
 export function runBacklog(context, args, {cwd = context.config.inboxDir, interactive = false} = {}) {
   const cli = context.config.backlogCli;
   const scripted = /\.(?:js|mjs)$/i.test(cli);
   const command = scripted ? process.execPath : cli;
   const commandArgs = scripted ? [cli, ...args] : args;
-  const env = {...process.env};
-  delete env.AGENT_STACK_SLACK_BOT_TOKEN;
-  delete env.AGENT_STACK_SLACK_APP_TOKEN;
   const result = spawnSync(command, commandArgs, {
     cwd,
-    env,
+    env: process.env,
     shell: false,
     windowsHide: true,
     encoding: 'utf8',
     stdio: interactive ? 'inherit' : ['ignore', 'pipe', 'pipe'],
     maxBuffer: 10 * 1024 * 1024,
   });
-  if (result.error) throw Error(`Cannot execute Backlog.md: ${sanitized(result.error.message)}`);
+  if (result.error) throw Error(`Cannot execute Backlog.md: ${result.error.message}`);
   if (result.status !== 0) {
-    const detail = sanitized(result.stderr || result.stdout).trim();
+    const detail = (result.stderr || result.stdout).trim();
     throw Error(`Backlog ${args.slice(0, 2).join(' ')} failed with exit ${result.status ?? 'unknown'}${detail ? `: ${detail}` : '.'}`);
   }
   return {stdout: result.stdout || '', stderr: result.stderr || ''};
@@ -117,10 +105,6 @@ export function viewTask(context, taskId) {
   return data.task;
 }
 
-export function createTask(context, {title, description, permalink}) {
-  runBacklog(context, ['task', 'create', title, '-d', description, '--ref', permalink]);
-}
-
 export function editTask(context, taskId, {title, status, description}) {
   const args = ['task', 'edit', taskId];
   if (title !== undefined) args.push('--title', title);
@@ -132,57 +116,4 @@ export function editTask(context, taskId, {title, status, description}) {
 export function showBoard(context, {interactive = Boolean(process.stdout.isTTY && process.stdin.isTTY)} = {}) {
   if (interactive) return runBacklog(context, ['board'], {interactive: true}).stdout;
   return runBacklog(context, ['task', 'list', '--plain']).stdout;
-}
-
-function taskIdentity(source) {
-  const frontmatter = source.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
-  if (!frontmatter) return null;
-  const idLine = frontmatter[1].match(/^id:\s*(.+?)\s*$/m)?.[1];
-  let id = null;
-  if (idLine) {
-    try { id = idLine.startsWith('"') ? JSON.parse(idLine) : idLine.replace(/^'(.*)'$/, '$1'); } catch { id = null; }
-  }
-  if (typeof id !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]*$/.test(id) ||
-      !/^title:[ \t]*\S[^\r\n]*$/m.test(frontmatter[1]) || !/^status:[ \t]*\S[^\r\n]*$/m.test(frontmatter[1])) return null;
-  const body = source.slice(frontmatter[0].length);
-  const referenceBlock = frontmatter[1].match(/^references:[ \t]*\r?\n((?:[ \t]+-[ \t]+[^\r\n]+\r?\n?)*)/m)?.[1] || '';
-  const references = [...referenceBlock.matchAll(/^[ \t]+-[ \t]+(.+)$/gm)].flatMap(match => {
-    const value = match[1].trim();
-    try { return [value.startsWith('"') ? JSON.parse(value) : value.replace(/^'(.*)'$/, '$1').replaceAll("''", "'")]; }
-    catch { return []; }
-  });
-  const inline = frontmatter[1].match(/^references:[ \t]*(\[[^\r\n]*\])[ \t]*$/m);
-  if (inline) {
-    try {
-      const values = JSON.parse(inline[1]);
-      if (Array.isArray(values)) references.push(...values.filter(value => typeof value === 'string'));
-    } catch { /* Unparseable references cannot confirm a source. */ }
-  }
-  references.push(...(body.match(/https:\/\/[^\s<>"'\])]+/g) || []));
-  return {id, body, references};
-}
-
-export function scanSourceMarkers(context) {
-  const found = new Map();
-  function walk(directory) {
-    if (!fs.existsSync(directory)) return;
-    for (const entry of fs.readdirSync(directory, {withFileTypes: true})) {
-      const file = path.join(directory, entry.name);
-      if (entry.isDirectory()) walk(file);
-      else if (entry.isFile() && entry.name.endsWith('.md')) {
-        const source = fs.readFileSync(file, 'utf8');
-        const task = taskIdentity(source);
-        if (!task) continue;
-        const {id, body, references} = task;
-        for (const match of body.matchAll(/<!-- agents-setup-source:([a-f0-9]{64}) -->/g)) {
-          const entries = found.get(match[1]) || [];
-          entries.push({id, file, references});
-          found.set(match[1], entries);
-        }
-      }
-    }
-  }
-  walk(path.join(context.config.inboxDir, 'backlog', 'tasks'));
-  walk(path.join(context.config.inboxDir, 'backlog', 'archive', 'tasks'));
-  return found;
 }

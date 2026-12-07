@@ -56,6 +56,20 @@ for (const [profile, prefix] of [['work', 'litellm/'], ['home', 'openai/']]) {
   });
 }
 
+test('home deployment preserves local inbox configuration byte-identically', () => {
+  const config = mk();
+  try {
+    const inboxConfig = path.join(config, 'work-inbox.json');
+    const original = JSON.stringify({schemaVersion: 1, inboxDir: '/work/inbox', backlogCli: '/work/backlog', projects: {}}, null, 2) + '\n';
+    fs.writeFileSync(inboxConfig, original);
+    const result = run(config, ['--profile', 'home']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(fs.readFileSync(inboxConfig, 'utf8'), original);
+  } finally {
+    fs.rmSync(config, {recursive: true, force: true});
+  }
+});
+
 test('global-md-deployment preserves unmanaged text and allows consuming-project memory', () => {
   const config = mk();
   try {
@@ -267,7 +281,7 @@ test('a legacy-named file that is a current role is never pruned', () => {
     for (const file of ['deploy-config.mjs', 'profile.mjs']) {
       fs.copyFileSync(path.join(root, 'bin', file), path.join(repo, 'bin', file));
     }
-    for (const file of ['agents.mjs', 'config.mjs', 'inbox-config.mjs', 'inbox-lock.mjs', 'jsonc.mjs', 'proc.mjs', 'state.mjs']) {
+    for (const file of ['agents.mjs', 'config.mjs', 'jsonc.mjs', 'proc.mjs', 'state.mjs']) {
       fs.copyFileSync(path.join(root, 'bin', 'lib', file), path.join(repo, 'bin', 'lib', file));
     }
     fs.copyFileSync(path.join(root, 'AGENTS.md'), path.join(repo, 'AGENTS.md'));
@@ -638,6 +652,27 @@ test('restore copies the selected backup and untracks restored agents without de
   }
 });
 
+test('home profile restore preserves local inbox configuration byte-identically', () => {
+  const config = mk();
+  try {
+    const stamp = '2026-01-01T00-00-00-000Z-home';
+    const backup = path.join(config, 'stack-backups', stamp);
+    fs.mkdirSync(backup, {recursive: true});
+    fs.writeFileSync(path.join(backup, 'stack-profile'), 'home\n');
+    fs.writeFileSync(path.join(config, 'stack-profile'), 'work\n');
+    fs.writeFileSync(path.join(config, 'stack-state.json'), JSON.stringify({schemaVersion: 1, managedAgents: [], plugins: {}}));
+    const inboxConfig = path.join(config, 'work-inbox.json');
+    const original = JSON.stringify({schemaVersion: 1, inboxDir: '/work/inbox', backlogCli: '/work/backlog', projects: {}}, null, 2) + '\n';
+    fs.writeFileSync(inboxConfig, original);
+    const result = run(config, ['--restore', stamp]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(fs.readFileSync(path.join(config, 'stack-profile'), 'utf8'), 'home\n');
+    assert.equal(fs.readFileSync(inboxConfig, 'utf8'), original);
+  } finally {
+    fs.rmSync(config, {recursive: true, force: true});
+  }
+});
+
 test('restore refuses a missing stamp with exit 1 and no writes', () => {
   const config = mk();
   try {
@@ -780,7 +815,7 @@ test('missing profile files and agent model mappings fail before deployment', ()
     for (const file of ['deploy-config.mjs', 'profile.mjs']) {
       fs.copyFileSync(path.join(root, 'bin', file), path.join(repo, 'bin', file));
     }
-    for (const file of ['agents.mjs', 'config.mjs', 'inbox-config.mjs', 'inbox-lock.mjs', 'jsonc.mjs', 'proc.mjs', 'state.mjs']) {
+    for (const file of ['agents.mjs', 'config.mjs', 'jsonc.mjs', 'proc.mjs', 'state.mjs']) {
       fs.copyFileSync(path.join(root, 'bin', 'lib', file), path.join(repo, 'bin', 'lib', file));
     }
     const invoke = () => spawnSync(process.execPath, [path.join(repo, 'bin/deploy-config.mjs'), '--profile', 'work', '--config-dir', config], {encoding: 'utf8'});
