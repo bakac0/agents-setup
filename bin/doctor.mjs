@@ -115,19 +115,45 @@ export function runDoctor({configDir = resolveConfigDir(), profile, offline = fa
     return missing.length || extras.length ? warn(`Expected ${expected.length} agents, found ${files.length}; missing: ${missing.join(', ') || 'none'}; unmanaged extras: ${extras.join(', ') || 'none'}.`,
       'Redeploy managed agents; review unmanaged extras manually.') : ok(`${files.length} deployed agents match the roster.`);
   }, 'Restore <config>/agents from <config>/stack-backups/ or redeploy managed agents.');
+  check('agents.models', () => {
+    const selectedConfig = profiles[selected];
+    if (!roster || !selectedConfig) return skip('Roster or selected profile unavailable.');
+    const drift = [];
+    for (const role of roster.roles) {
+      const expected = selectedConfig.agents?.[role.name]?.model;
+      if (typeof expected !== 'string') continue;
+      const file = path.join(configDir, 'agents', `${role.name}.md`);
+      if (!fs.existsSync(file)) {drift.push(`${role.name}: configured ${expected}; installed model unavailable`); continue;}
+      const text = read(file);
+      const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] || '';
+      const raw = /^model:\s*(.+?)\s*$/m.exec(frontmatter)?.[1];
+      let installed;
+      if (raw) {
+        try {installed = JSON.parse(raw);} catch {installed = raw.replace(/^['"]|['"]$/g, '');}
+      }
+      if (installed !== expected) drift.push(`${role.name}: configured ${expected}; installed ${installed || 'model missing'}`);
+    }
+    return drift.length ? warn(`Configured/installed model or variant drift: ${drift.join('; ')}.`,
+      'Redeploy the selected profile and review managed agent drift.') : ok(`Installed agent model and variant IDs match the selected ${selected} profile.`);
+  });
   const begin = '<!-- agent-stack:begin -->', end = '<!-- agent-stack:end -->';
   const lineCount = text => text.trim() ? text.trimEnd().split(/\r?\n/).length : 0;
   const budget = (text, label) => lineCount(text) > 150 ? warn(`${label} has ${lineCount(text)} lines; budget is 150.`, 'Review and shorten the instructions manually.') : null;
   let sourcePolicy;
   check('instructions.repo', () => {
     const file = path.join(repoRoot, 'AGENTS.md');
-    if (!fs.existsSync(file)) return fail('Repository AGENTS.md is missing.', 'Restore the source instruction file.');
-    sourcePolicy = read(file);
-    if (sourcePolicy.includes(begin) || sourcePolicy.includes(end)) {
-      return fail('Repository AGENTS.md is the source and must not contain agent-stack markers.',
+    if (!fs.existsSync(file)) return fail('Repository AGENTS.md is missing.', 'Restore the local instruction file.');
+    const repositoryPolicy = read(file);
+    if (repositoryPolicy.includes(begin) || repositoryPolicy.includes(end)) {
+      return fail('Repository AGENTS.md is local source and must not contain agent-stack markers.',
         'Remove the managed marker pair from the repository source; markers belong only in the deployed copy.');
     }
-    return budget(sourcePolicy, 'Repository AGENTS.md') ?? ok(`Repository AGENTS.md is marker-free; ${lineCount(sourcePolicy)}/150 lines.`);
+    sourcePolicy = read(path.join(repoRoot, 'myagents/global.md'));
+    if (sourcePolicy.includes(begin) || sourcePolicy.includes(end)) {
+      return fail('myagents/global.md must not contain agent-stack markers.', 'Remove managed markers from the global instruction source.');
+    }
+    return budget(repositoryPolicy, 'Repository AGENTS.md') ?? budget(sourcePolicy, 'myagents/global.md') ??
+      ok(`Repository AGENTS.md and myagents/global.md are marker-free; ${lineCount(repositoryPolicy)} and ${lineCount(sourcePolicy)}/150 lines.`);
   });
   check('instructions.deployed', () => {
     const file = path.join(configDir, 'AGENTS.md');
@@ -145,8 +171,8 @@ export function runDoctor({configDir = resolveConfigDir(), profile, offline = fa
     const drift = sourcePolicy !== undefined && embedded.trim() !== sourcePolicy.trim();
     const overBudget = budget(text, 'Deployed AGENTS.md');
     if (overBudget) return overBudget;
-    if (drift) return warn('Deployed AGENTS.md managed block differs from the repository source.', 'Redeploy with node bin/install.mjs after reviewing the difference.');
-    return ok(`Deployed AGENTS.md has one marker pair${sourcePolicy === undefined ? '' : ' matching the repository source'}.`);
+    if (drift) return warn('Deployed AGENTS.md managed block differs from myagents/global.md.', 'Redeploy with node bin/install.mjs after reviewing the difference.');
+    return ok(`Deployed AGENTS.md has one marker pair${sourcePolicy === undefined ? '' : ' matching myagents/global.md'}.`);
   });
   check('state.agents', () => {
     const file = path.join(configDir, 'stack-state.json');
@@ -250,8 +276,11 @@ export function runDoctor({configDir = resolveConfigDir(), profile, offline = fa
   check('translator.config', () => {
     const model = json(path.join(configDir, 'plugins/translate-to-english/config.json')).model;
     if (typeof model !== 'string' || !/^[^/\s]+\/[^/\s]+$/.test(model)) return fail('Translator model must be provider/model.', 'Repair the translator config.json model.');
-    const other = profiles[selected === 'home' ? 'work' : 'home']?.translator?.model;
-    return ok(`Translator model: ${model}.${other ? ` ${model === other ? 'Matches' : 'Differs from'} other profile (${other}); informational only.` : ' Other profile has no translator.model; comparison unavailable.'}`);
+    const expected = profiles[selected]?.translator?.model;
+    if (typeof expected !== 'string' || !expected) return fail(`Selected ${selected || 'unknown'} profile has no translator.model.`, 'Restore the selected profile translator model.');
+    if (model !== expected) return fail(`Translator mismatch for selected ${selected} profile: expected ${expected}; actual ${model}.`,
+      `Redeploy the ${selected} profile translator configuration.`);
+    return ok(`Translator model matches selected ${selected} profile: ${model}.`);
   });
   for (const [id, name] of [['index', 'index.ts'], ['lib', 'lib.mjs']]) check(`translator.${id}`, () =>
     fs.existsSync(path.join(configDir, 'plugins/translate-to-english', name)) ? ok(`Translator ${name} exists.`) :
@@ -284,16 +313,22 @@ export function runDoctor({configDir = resolveConfigDir(), profile, offline = fa
         violations.push(`${role.name}: edit deny missing`);
       }
     }
-    return violations.length ? fail(violations.join('; '), 'Restore permission invariants in myagents/roles.json before deployment.') : ok('All role permission invariants hold.');
+    return violations.length ? fail(`Source policy violations: ${violations.join('; ')}; runtime enforcement not verified.`,
+      'Restore permission invariants in myagents/roles.json before deployment.') :
+      ok('Source policy: all role permission invariants hold; installed permissions are inherited and runtime enforcement is not verified.');
   });
   check('models', () => {
     if (offline || !withModel) return skip(offline ? 'Offline: explicit model check not run.' : 'Requires --with-model; no model calls made.');
     const result = probe('opencode', ['models']);
     if (!result.available) return warn('Model catalog unavailable.', 'Review provider setup and run opencode models.');
     const listed = new Set(result.text.split(/\s+/));
-    const ids = new Set(Object.values(profiles).flatMap(data => [...Object.values(data.agents || {}).map(agent => agent.model), data.translator?.model]).filter(Boolean));
+    const selectedConfig = profiles[selected];
+    if (!selectedConfig) return warn(`Selected ${selected || 'unknown'} profile is unavailable.`, 'Restore the selected profile configuration.');
+    const ids = new Set([...Object.values(selectedConfig.agents || {}).map(agent => agent.model), selectedConfig.translator?.model].filter(Boolean));
     const missing = [...ids].filter(id => !listed.has(id.split('#')[0]));
-    return missing.length ? warn(`Unlisted profile models: ${missing.join(', ')}.`, 'Review provider configuration and profile model IDs.') : ok('All profile model IDs appear in opencode models (catalog only; inference not tested).');
+    return missing.length ? warn(`Unlisted models for selected ${selected} profile: ${missing.join(', ')}. Catalog only; inference not tested.`,
+      'Review provider configuration and selected profile model IDs.') :
+      ok(`All selected ${selected} profile model IDs appear in opencode models (catalog only; inference not tested).`);
   });
   return results;
 }

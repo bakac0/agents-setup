@@ -506,6 +506,48 @@ test('direct deploy-config on an upgraded fixture still refuses without flags', 
   }
 });
 
+test('finalize records setup revision and observed versions after plugin resolution', {skip: process.platform === 'win32'}, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-install-state-'));
+  try {
+    const config = path.join(dir, 'config');
+    const fakeBin = path.join(dir, 'bin');
+    fs.mkdirSync(config);
+    fs.mkdirSync(fakeBin);
+    fs.writeFileSync(path.join(config, 'stack-state.json'), JSON.stringify({
+      schemaVersion: 1, managedAgents: ['agent.md'], plugins: {personal: '1.0.0'},
+    }));
+    fs.writeFileSync(path.join(fakeBin, 'opencode'), `#!/bin/sh
+if [ "$1" = --version ]; then echo 2.2.5; fi
+if [ "$1" = plugin ] && [ "$2" = list ]; then printf 'ID  VERSION  SOURCE\\nponytail  5.3.3  @dietrichgebert/ponytail@5.3.3\\n'; fi
+`, {mode: 0o755});
+    fs.writeFileSync(path.join(fakeBin, 'curl'), '#!/bin/sh\nexit 0\n', {mode: 0o755});
+    const script = `const {steps} = await import(${JSON.stringify(path.join(root, 'bin/install.mjs'))});
+      await steps.find(step => step.id === 'opencode').run();
+      await steps.find(step => step.id === 'finalize').run();`;
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+      encoding: 'utf8',
+      env: {...process.env, PATH: fakeBin, HOME: dir, OPENCODE_CONFIG_DIR: config, AGENT_STACK_PROFILE: 'work'},
+    });
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const recorded = JSON.parse(fs.readFileSync(path.join(config, 'stack-state.json'), 'utf8'));
+    assert.equal(recorded.schemaVersion, 1);
+    assert.deepEqual(recorded.managedAgents, ['agent.md']);
+    assert.equal(recorded.setupRevision, 'unknown');
+    assert.deepEqual(recorded.plugins, {personal: '1.0.0', ponytail: '5.3.3'});
+    assert.deepEqual(recorded.observedVersions, {
+      node: process.versions.node,
+      opencode: '2.2.5',
+      backlog: null,
+      orca: null,
+      plugins: {personal: '1.0.0', ponytail: '5.3.3'},
+    });
+    assert.equal(fs.existsSync(path.join(config, 'work-inbox.json')), false);
+    assert.equal(fs.existsSync(path.join(config, 'backlog')), false);
+  } finally {
+    fs.rmSync(dir, {recursive: true, force: true});
+  }
+});
+
 test('--help prints all default plan entries without executing any command', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-install-help-'));
   try {

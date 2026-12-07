@@ -2,7 +2,7 @@
 
 This revision replaces the previous flat agent set with generated configuration, ownership-tracked deployment and read-only diagnostics. Start with the [README installation preview](README.md#install-or-update); inspect changes before applying them to the server used by OpenChamber. Nothing here claims Windows or live plugin activation has been verified.
 
-## Roster: 18 → 14
+## Roster: 18 → 14, plus the OpenCode worker entry point
 
 The canonical names are in [`myagents/roles.json`](myagents/roles.json). Update saved dispatch targets and personal instructions using this mapping:
 
@@ -11,6 +11,7 @@ The canonical names are in [`myagents/roles.json`](myagents/roles.json). Update 
 | `orchestrator` | `orchestrator` | Single routing authority; no self-dispatch |
 | `planner`, `planner-hard` | Same names | Shared body, separate assignments |
 | `builder-simple`, `builder-medium`, `builder-hard` | Same names | Shared body, scoped complexity tiers |
+| No primary Builder entry point | `builder-worker` | OpenCode primary role, shared Builder body and medium mapping; not a Codex specialist |
 | `builder-expert` | `builder-hard` | Exceptional work folds into the hard tier |
 | `reviewer`, `reviewer-independent` | Same names | Shared body, separate review assignments |
 | `reviewer-fast` | `reviewer` | Removed fast tier |
@@ -22,6 +23,8 @@ The canonical names are in [`myagents/roles.json`](myagents/roles.json). Update 
 Model IDs are not copied into documentation. Read `profiles/work.json` or `profiles/home.json`, including `translator.model`. Doctor validates coverage and optionally checks catalog presence; it does not print per-role effective assignments or prove inference works.
 
 ## Agent sources and ownership
+
+Shared instructions now deploy from `myagents/global.md`, not the setup checkout's `AGENTS.md`. The latter stays repository-local and forbids agent-maintained project memory here. Consuming projects follow their own policy and the shared first-use `.projectmem/{plans,decisions,evidence}/` convention; product documentation remains in `docs/`. Do not overwrite existing project policy or copy work inbox contents into home projects.
 
 | Before | Now |
 |---|---|
@@ -55,6 +58,35 @@ The active profile supplies `translator.model`. Deployment writes `<config>/plug
 | Doctor | `node bin/doctor.mjs` adds read-only local/runtime diagnostics; `--offline` omits runtime probes |
 
 Explicit skill-toggle choices and legacy toggle files are preserved. Use the [standalone skill wrappers](README.md#skills) when resolving legacy install conflicts. Ordinary skills remain Vercel-owned; local adaptations do not replace upstream package managers.
+
+## Upgrade from a pre-inbox setup
+
+Use the [separate work/home installation commands](README.md#install-or-update) on each host, including preview and Doctor. Existing installations need no inbox configuration. Disabled or absent work intake is normal; the installer neither installs Backlog.md nor provisions Slack credentials. Older `stack-state.json` files remain readable. Installer finalization adds `setupRevision` and `observedVersions` for comparison across hosts; unavailable probes remain `null`.
+
+For opt-in work capture only, review [Work Inbox setup](docs/work-inbox.md), provision Backlog.md 1.57.4, adapt `examples/work-inbox.json` into `<config>/work-inbox.json`, then run:
+
+```bash
+node bin/inbox.mjs init --profile work --inbox-dir /absolute/path/WorkInbox --confirm-work-owned
+node bin/inbox.mjs enable --profile work
+node bin/inbox.mjs listen --profile work
+```
+
+The first initialization requires both `--inbox-dir` and `--confirm-work-owned`; re-initializing the configured directory needs neither flag. Never copy work credentials, inbox data or sessions to the home PC. A successful non-work deployment or restore of a home profile disables enabled intake and changes its generation. A stale work environment does not override the saved deployed home profile. Switching back to work does not resume capture: explicitly run `enable` again. Do not edit `enabled` to bypass this lifecycle.
+
+### Disable, recover or remove the inbox
+
+While work is still the resolved and deployed profile:
+
+```bash
+node bin/inbox.mjs disable --profile work
+node bin/inbox.mjs status --profile work
+```
+
+Stop the foreground listener with Ctrl-C as well. Disabling retains Backlog cards, source markers, receipts and status. List/board remain usable without credentials. If already switched home, intake is revoked; the current `disable` command itself requires a deployed work profile. Do not re-enable simply to remove data.
+
+To resume on work, explicitly enable, inspect `status`, then run `recover --profile work`. Recovery reconciles existing task markers with receipts; it is not an offline Slack replay service. Pending items without a confirmed creation may still need a repeated manual `capture` of the same source. Inspect blocked receipts and repair the actual source-marker/reference inconsistency before retrying. Keep receipts, including committed tombstones after archive/deletion. See [lock recovery](docs/work-inbox.md#recovery-and-locks) before using `recover --force`.
+
+There is no inbox uninstall command. For removal, first disable/revoke and stop the listener, then remove locally injected credentials or revoke the app credentials through the approved administrator process. Retain the private inbox and config for recovery unless the operator separately authorizes deletion under workplace retention policy. Removing the setup checkout or restoring older source is not a safe substitute for stopping a live consumer. No automatic deletion of inbox data, credentials or Backlog.md is performed.
 
 ## Rollback
 

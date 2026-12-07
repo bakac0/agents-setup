@@ -8,7 +8,7 @@ import {renderAgents} from './lib/agents.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const roster = [
   'orchestrator', 'planner', 'planner-hard', 'builder-simple', 'builder-medium',
-  'builder-hard', 'reviewer', 'reviewer-independent', 'research', 'analyst',
+  'builder-hard', 'builder-worker', 'reviewer', 'reviewer-independent', 'research', 'analyst',
   'vision', 'vision-second-opinion', 'workflow', 'git-manager',
 ];
 const removed = ['builder-expert', 'reviewer-fast', 'tester', 'repo-scout'];
@@ -34,7 +34,7 @@ function namePattern(name) {
 }
 
 for (const profile of ['work', 'home']) {
-  test(`${profile}: rendering is deterministic and emits exactly the 14 profile roles`, () => {
+  test(`${profile}: rendering is deterministic and emits exactly the 15 profile roles`, () => {
     const first = renderAgents(input(profile));
     const second = renderAgents(input(profile));
     assert.equal(JSON.stringify(first), JSON.stringify(second));
@@ -56,7 +56,7 @@ for (const profile of ['work', 'home']) {
 test('roster preserves every surviving step budget and model ID', () => {
   const expectedSteps = {
     orchestrator: 54, planner: 24, 'builder-simple': 20, 'builder-medium': 38,
-    'builder-hard': 55, reviewer: 27, 'reviewer-independent': 26,
+    'builder-hard': 55, 'builder-worker': 38, reviewer: 27, 'reviewer-independent': 26,
     research: 27, analyst: 40, vision: 18, workflow: 34,
   };
   const expectedModels = {
@@ -64,6 +64,7 @@ test('roster preserves every surviving step budget and model ID', () => {
       orchestrator: 'litellm/deepseek-v4.1-flash-1017', planner: 'litellm/claude-opus-5-5',
       'planner-hard': 'litellm/gpt-6.1-sol', 'builder-simple': 'litellm/deepseek-v4.1-flash-1017',
       'builder-medium': 'litellm/gpt-6.1-sol', 'builder-hard': 'litellm/kimi-k3.1-pro',
+      'builder-worker': 'litellm/gpt-6.1-sol',
       reviewer: 'litellm/kimi-k3.1-pro', 'reviewer-independent': 'litellm/gpt-6.1-sol',
       research: 'litellm/deepseek-v4.1-flash-1017', analyst: 'litellm/deepseek-v4.1-flash-1017',
       vision: 'litellm/gpt-6-luna', 'vision-second-opinion': 'litellm/gemini-3.8-flash',
@@ -73,6 +74,7 @@ test('roster preserves every surviving step budget and model ID', () => {
       orchestrator: 'openai/gpt-6-luna#medium', planner: 'openai/gpt-6.2-sol#medium',
       'planner-hard': 'openai/gpt-6.2-sol#high', 'builder-simple': 'openai/gpt-6.1-terra#low',
       'builder-medium': 'openai/gpt-6.2-sol#medium', 'builder-hard': 'openai/gpt-6.2-sol#high',
+      'builder-worker': 'openai/gpt-6.2-sol#medium',
       reviewer: 'openai/gpt-6.2-sol#high', 'reviewer-independent': 'openai/gpt-6.2-astra#medium',
       research: 'openai/gpt-6-luna#medium', analyst: 'openai/gpt-6-luna#medium',
       vision: 'openai/gpt-6.1-terra.medium', 'vision-second-opinion': 'openai/gpt-6.2-sol#high',
@@ -93,11 +95,11 @@ test('stored permission presets preserve their invariants', () => {
   assert.equal(orchestrator.some(p => p.action === 'subagent' && p.resource === 'orchestrator' && p.effect === 'allow'), false);
   assert.equal(orchestrator.some(p => p.action === 'edit' && p.effect === 'allow'), false);
   const dispatchable = orchestrator.filter(p => p.action === 'subagent' && p.effect === 'allow').map(p => p.resource).sort();
-  assert.deepEqual(dispatchable, roster.filter(name => name !== 'orchestrator').sort());
+  assert.deepEqual(dispatchable, roster.filter(name => !['orchestrator', 'builder-worker'].includes(name)).sort());
   for (const role of ['planner', 'planner-hard', 'reviewer', 'reviewer-independent']) {
     assert.ok(byRole[role].some(p => p.action === 'edit' && p.effect === 'deny'), role);
   }
-  for (const role of ['builder-simple', 'builder-medium', 'builder-hard']) {
+  for (const role of ['builder-simple', 'builder-medium', 'builder-hard', 'builder-worker']) {
     assert.equal(byRole[role].some(p => p.action === 'shell' && p.resource === 'git push*' && p.effect === 'allow'), false, role);
     assert.ok(byRole[role].some(p => p.action === 'shell' && p.resource === 'git push*' && p.effect === 'deny'), role);
     assert.ok(byRole[role].some(p => p.action === 'read' && p.resource === '*.env*' && p.effect === 'allow'), role);
@@ -119,7 +121,7 @@ test('stored permission presets apply ordered last-match-wins wildcards', async 
       ['shell', 'git status', 'allow'],
       ['shell', 'git push origin main', 'deny'],
     ]],
-    [['builder-simple', 'builder-medium', 'builder-hard'], [
+    [['builder-simple', 'builder-medium', 'builder-hard', 'builder-worker'], [
       ['edit', 'src/a.ts', 'allow'],
       ['read', '.env', 'allow'],
       ['read', '.env.example', 'allow'],
@@ -177,14 +179,50 @@ test('renderer rejects unsafe role names and case-insensitive duplicates', () =>
   assert.throws(() => renderAgents(args), /Duplicate role ANALYST/);
 });
 
-test('AGENTS.md is short, within budget and names only surviving roles', () => {
+test('repository AGENTS.md is local, marker-free and names only surviving roles', () => {
   const policy = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
-  const lines = policy.split('\n').length;
-  assert.ok(lines >= 110 && lines <= 150, `AGENTS.md has ${lines} lines`);
+  assert.ok(policy.split('\n').length <= 150);
+  assert.doesNotMatch(policy, /agent-stack:(?:begin|end)/);
+  assert.match(policy, /agents-setup/);
+  assert.match(policy, /Do not create `\.projectmem\/`/);
   for (const name of removed) assert.doesNotMatch(policy, namePattern(name), name);
   for (const name of [...roster, ...removed]) {
     if (namePattern(name).test(policy)) assert.ok(roster.includes(name), `unknown role ${name}`);
   }
+});
+
+test('direct-question-route permits zero children and keeps repair ownership explicit', () => {
+  const orchestrator = renderAgents(input())['orchestrator.md'];
+  assert.match(orchestrator, /straightforward questions? directly/i);
+  assert.match(orchestrator, /zero (?:child|children|subagents?)/i);
+  assert.match(orchestrator, /known (?:fix|bug)[^\n]*one Builder/i);
+  assert.match(orchestrator, /failed checks?[^\n]*same Builder/i);
+  assert.match(orchestrator, /research(?: or | and )planning[^\n]*concrete question/i);
+  assert.match(orchestrator, /debate[^\n]*consequential unresolved decisions?/i);
+  assert.match(orchestrator, /coordinator[^\n]*final verification/i);
+});
+
+test('builder-worker routing stays supervised and limited to nonoverlapping writers', () => {
+  const orchestrator = renderAgents(input())['orchestrator.md'];
+  assert.match(orchestrator, /`builder-worker`[^\n]*separate worktrees?/i);
+  assert.match(orchestrator, /one worker level/i);
+  assert.match(orchestrator, /(?:at most|maximum) two (?:independent |nonoverlapping )?writers/i);
+  assert.match(orchestrator, /one owner per overlapping (?:file set|path)/i);
+});
+
+test('shared routing and review instructions are provider-neutral', () => {
+  const orchestrator = renderAgents(input())['orchestrator.md'].split('---\n')[2];
+  const global = fs.readFileSync(path.join(root, 'myagents/global.md'), 'utf8');
+  const description = input().roles.roles.find(role => role.name === 'orchestrator').description;
+  for (const [source, content] of Object.entries({global, orchestrator, description})) {
+    for (const provider of ['Kimi', 'Sol', 'Astra', 'Opus', 'LiteLLM', 'OpenAI']) {
+      assert.doesNotMatch(content, new RegExp(`\\b${provider}\\b`, 'i'), `${source}: ${provider}`);
+    }
+    assert.match(content, /straightforward questions? directly/i, source);
+    assert.match(content, /zero (?:child|children|subagents?)/i, source);
+  }
+  assert.match(orchestrator, /resolve `reviewer` and `reviewer-independent` from the (?:active|local) profile/i);
+  assert.match(orchestrator, /independence unverified/i);
 });
 
 test('no generated body mentions a removed role', () => {

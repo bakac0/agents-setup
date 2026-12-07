@@ -36,10 +36,11 @@ function fixture(t) {
     profile, agents: Object.fromEntries(roles.roles.map(role => [role.name, {model: 'test/model'}])),
     translator: {model: profile === 'work' ? 'test/model' : 'other/model'},
   });
-  for (const role of roles.roles) write(path.join(configDir, `agents/${role.name}.md`), 'agent');
+  for (const role of roles.roles) write(path.join(configDir, `agents/${role.name}.md`), '---\nmodel: "test/model"\n---\nagent');
   write(path.join(configDir, 'stack-profile'), 'work\n');
   write(path.join(configDir, 'stack-state.json'), {schemaVersion: 1, managedAgents: roles.roles.map(r => `${r.name}.md`), plugins: {}});
-  write(path.join(repoRoot, 'AGENTS.md'), 'policy\n');
+  write(path.join(repoRoot, 'AGENTS.md'), 'agents-setup local policy\n');
+  write(path.join(repoRoot, 'myagents/global.md'), 'policy\n');
   write(path.join(configDir, 'AGENTS.md'), '<!-- agent-stack:begin -->\npolicy\n<!-- agent-stack:end -->\n');
   write(path.join(repoRoot, 'skills.json'), {skills: [{name: 'local', source: './myskills', skill: 'local'}]});
   write(path.join(repoRoot, 'myskills/local/SKILL.md'), 'skill');
@@ -148,11 +149,50 @@ test('model checking performs one listing, normalizes variants, and warns about 
   profile.agents.planner.model = 'test/model#high';
   profile.agents.reviewer.model = 'missing/model';
   f.write(path.join(f.repoRoot, 'profiles/home.json'), profile);
-  const result = check(f.run({withModel: true}), 'models');
+  const result = check(f.run({withModel: true, profile: 'home'}), 'models');
   assert.equal(result.status, 'WARN');
   assert.match(result.detail, /missing\/model/);
   assert.doesNotMatch(result.detail, /test\/model#high/);
   assert.equal(f.calls.filter(([cmd, args]) => cmd === 'opencode' && args[0] === 'models').length, 1);
+});
+
+test('home-only-catalog validates only the selected profile without inference', t => {
+  const f = fixture(t);
+  const homeProfile = JSON.parse(fs.readFileSync(path.join(f.repoRoot, 'profiles/home.json')));
+  for (const agent of Object.values(homeProfile.agents)) agent.model = 'other/model';
+  f.write(path.join(f.repoRoot, 'profiles/home.json'), homeProfile);
+  const runner = (cmd, args) => cmd === 'opencode' && args[0] === 'models' ?
+    {status: 0, stdout: 'other/model', stderr: ''} : f.options.runner(cmd, args);
+  const work = check(f.run({withModel: true, profile: 'work', runner}), 'models');
+  assert.equal(work.status, 'WARN');
+  assert.match(work.detail, /test\/model/);
+  assert.doesNotMatch(work.detail, /other\/model/);
+  const home = check(f.run({withModel: true, profile: 'home', runner}), 'models');
+  assert.equal(home.status, 'PASS');
+  assert.match(home.detail, /selected home profile/);
+  assert.match(home.detail, /catalog only.*inference not tested/i);
+  assert.equal(f.calls.filter(([cmd, args]) => cmd === 'opencode' && args[0] === 'models').length, 0);
+});
+
+test('wrong-home-translator fails with selected expected and actual IDs', t => {
+  const f = fixture(t);
+  f.write(path.join(f.configDir, 'plugins/translate-to-english/config.json'), {model: 'litellm/gpt-6-luna'});
+  const result = check(f.run({profile: 'home'}), 'translator.config');
+  assert.equal(result.status, 'FAIL');
+  assert.match(result.detail, /expected other\/model/i);
+  assert.match(result.detail, /actual litellm\/gpt-6-luna/i);
+});
+
+test('installed-model-drift reports configured and installed variants', t => {
+  const f = fixture(t);
+  const profile = JSON.parse(fs.readFileSync(path.join(f.repoRoot, 'profiles/work.json')));
+  profile.agents.planner.model = 'test/model#high';
+  f.write(path.join(f.repoRoot, 'profiles/work.json'), profile);
+  const result = check(f.run(), 'agents.models');
+  assert.equal(result.status, 'WARN');
+  assert.match(result.detail, /planner/);
+  assert.match(result.detail, /configured test\/model#high/);
+  assert.match(result.detail, /installed test\/model/);
 });
 
 test('CLI JSON is valid with matching ids and failures alone map to exit one', t => {
@@ -272,6 +312,15 @@ test('empty or garbage plugin output skips required instead of failing', t => {
   }
 });
 
+test('source-policy-not-runtime labels permission validation without claiming enforcement', t => {
+  const f = fixture(t);
+  const result = check(f.run(), 'permissions');
+  assert.equal(result.status, 'PASS');
+  assert.match(result.detail, /source policy/i);
+  assert.match(result.detail, /runtime enforcement (?:is )?not verified/i);
+  assert.doesNotMatch(result.detail, /runtime enforcement (?:is )?(?:verified|enabled)/i);
+});
+
 test('permission safety checks reject edit allow, missing reviewer deny, and execute deny', t => {
   const f = fixture(t);
   for (const mutate of [
@@ -308,10 +357,12 @@ for (const [name, content] of [
   assert.equal(check(f.run(), 'instructions.deployed').status, 'FAIL');
 });
 
-test('deployed AGENTS.md drift from repository source warns', t => {
+test('deployed AGENTS.md drift from global source warns while unmanaged text is preserved', t => {
   const f = fixture(t);
-  f.write(path.join(f.configDir, 'AGENTS.md'), '<!-- agent-stack:begin -->\nolder policy\n<!-- agent-stack:end -->\n');
+  f.write(path.join(f.configDir, 'AGENTS.md'), 'Personal before\n<!-- agent-stack:begin -->\nolder policy\n<!-- agent-stack:end -->\nPersonal after\n');
   assert.equal(check(f.run(), 'instructions.deployed').status, 'WARN');
+  f.write(path.join(f.configDir, 'AGENTS.md'), 'Personal before\n<!-- agent-stack:begin -->\npolicy\n<!-- agent-stack:end -->\nPersonal after\n');
+  assert.equal(check(f.run(), 'instructions.deployed').status, 'PASS');
 });
 
 test('absent deployed AGENTS.md warns with the installer command', t => {

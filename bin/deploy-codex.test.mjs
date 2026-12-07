@@ -4,7 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {test} from 'node:test';
+import {fileURLToPath} from 'node:url';
 import {deployCodex} from './deploy-codex.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 test('Codex deployment preserves local settings, adopts matching roles and is idempotent', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-codex-'));
@@ -20,6 +23,9 @@ test('Codex deployment preserves local settings, adopts matching roles and is id
   const instructions = fs.readFileSync(rules, 'utf8');
   assert.ok(instructions.startsWith('# My local instructions\n'));
   assert.match(instructions, /^# (?:Engineering Lead|Orchestrator)\b/m);
+  const global = fs.readFileSync(path.join(root, 'myagents/global.md'), 'utf8').trim();
+  assert.equal(instructions.split(global).length - 1, 1);
+  assert.doesNotMatch(instructions, /Do not create `\.projectmem\/`/);
   assert.equal(fs.readdirSync(path.join(dir, 'agents')).length, 13);
   const configText = fs.readFileSync(config, 'utf8');
   assert.match(configText, /^model = "local-model"/);
@@ -64,6 +70,32 @@ test('Codex-only dry run can preview a fresh CODEX_HOME without invoking Codex',
   assert.match(result.stdout, /Codex profile home: 13 specialists/);
   assert.equal(fs.existsSync(codexHome), false);
   assert.equal(fs.existsSync(opencodeHome), false);
+});
+
+test('worker-primary-codex-excluded keeps every Builder subagent but generates no worker specialist', t => {
+  const roles = JSON.parse(fs.readFileSync(path.join(root, 'myagents/roles.json'), 'utf8')).roles;
+  assert.equal(roles.find(role => role.name === 'builder-worker')?.mode, 'primary');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-codex-worker-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  deployCodex({codexHome: dir, profile: 'home', uv: 'uv', existingMcp: ['context7', 'serena']});
+  const agents = fs.readdirSync(path.join(dir, 'agents'));
+  assert.equal(agents.includes('builder-worker.toml'), false);
+  for (const name of ['builder-simple.toml', 'builder-medium.toml', 'builder-hard.toml']) {
+    assert.equal(agents.includes(name), true, name);
+  }
+});
+
+test('codex-work-inherits leaves model and reasoning effort to the session', t => {
+  const profile = JSON.parse(fs.readFileSync(path.join(root, 'profiles/work.json'), 'utf8'));
+  assert.equal(profile.agents['builder-worker']?.model, profile.agents['builder-medium'].model);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-codex-work-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  deployCodex({codexHome: dir, profile: 'work', uv: 'uv', existingMcp: ['context7', 'serena']});
+  for (const name of ['builder-medium.toml', 'builder-hard.toml', 'reviewer.toml']) {
+    const text = fs.readFileSync(path.join(dir, 'agents', name), 'utf8');
+    assert.doesNotMatch(text, /^model\s*=/m, name);
+    assert.doesNotMatch(text, /^model_reasoning_effort\s*=/m, name);
+  }
 });
 
 test('upgrading retires only owned Codex roles', t => {

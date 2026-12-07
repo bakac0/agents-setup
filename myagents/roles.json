@@ -1216,7 +1216,7 @@
   "roles": [
     {
       "name": "orchestrator",
-      "description": "Efficient primary dispatcher; triages tasks, delegates all substantive work, coordinates planning, review and verification.",
+      "description": "Efficient primary dispatcher; answers straightforward questions directly with zero children, delegates substantive work, coordinates planning, review and verification.",
       "mode": "primary",
       "steps": 54,
       "permissions": "orchestrator",
@@ -1262,8 +1262,16 @@
       "body": "builder.md"
     },
     {
+      "name": "builder-worker",
+      "description": "Primary-capable Builder for a supervised local worker in a separate worktree; reports results and never spawns children.",
+      "mode": "primary",
+      "steps": 38,
+      "permissions": "builder",
+      "body": "builder.md"
+    },
+    {
       "name": "reviewer",
-      "description": "Thorough read-only evidence-based code review when implementation used a different model.",
+      "description": "Thorough read-only evidence-based code review with model identity resolved from the active profile.",
       "mode": "subagent",
       "steps": 27,
       "permissions": "reviewer",
@@ -1271,7 +1279,7 @@
     },
     {
       "name": "reviewer-independent",
-      "description": "Separate read-only review for same-model, complex or high-risk changes and second opinions.",
+      "description": "Separate read-only second-model review for complex or high-risk changes and second opinions; verify base identity before claiming independence.",
       "mode": "subagent",
       "steps": 26,
       "permissions": "reviewer",

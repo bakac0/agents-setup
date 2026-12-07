@@ -21,6 +21,9 @@
     "builder-hard": {
       "model": "litellm/kimi-k3.1-pro"
     },
+    "builder-worker": {
+      "model": "litellm/gpt-6.1-sol"
+    },
     "reviewer": {
       "model": "litellm/kimi-k3.1-pro"
     },

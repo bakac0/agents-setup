@@ -7,6 +7,8 @@ import {resolveProfile} from './profile.mjs';
 import {renderAgents} from './lib/agents.mjs';
 import {backupDir, resolveConfigDir} from './lib/config.mjs';
 import {readState, statePath, writeState} from './lib/state.mjs';
+import {loadInboxContext, revokeInboxGenerationUnlocked} from './lib/inbox-config.mjs';
+import {withControlLockSync} from './lib/inbox-lock.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const start = '<!-- agent-stack:begin -->';
@@ -118,7 +120,22 @@ export function renderStackAgents(profile, sourceDir) {
   return {roles: roles.roles, profileConfig, rendered};
 }
 
-export function deployConfig({configDir, profile, dryRun = false, adopt = false, pruneLegacy = false, agentsDir: sourceAgentsDir}) {
+function withInboxDeploymentLock(config, profile, operation) {
+  if (!fs.existsSync(path.join(config, 'work-inbox.json'))) return operation();
+  const context = loadInboxContext({configDir: config, profile});
+  return withControlLockSync(context, {}, operation);
+}
+
+export function deployConfig(options) {
+  const config = realpathWithMissingSegments(path.resolve(options.configDir));
+  const profile = options.profile || resolveProfile({configDir: config});
+  if (!options.dryRun && profile !== 'work') {
+    return withInboxDeploymentLock(config, profile, () => deployConfigUnlocked(options));
+  }
+  return deployConfigUnlocked(options);
+}
+
+function deployConfigUnlocked({configDir, profile, dryRun = false, adopt = false, pruneLegacy = false, agentsDir: sourceAgentsDir}) {
   const config = realpathWithMissingSegments(path.resolve(configDir));
   const recoveredAgents = recoverInterruptedRestore(config, dryRun);
   const selectedProfile = profile || resolveProfile({configDir: config});
@@ -131,7 +148,7 @@ export function deployConfig({configDir, profile, dryRun = false, adopt = false,
   }));
 
   const globalFile = path.join(config, 'AGENTS.md');
-  const policy = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8').trimEnd();
+  const policy = fs.readFileSync(path.join(root, 'myagents/global.md'), 'utf8').trimEnd();
   let previous = fs.existsSync(globalFile) ? fs.readFileSync(globalFile, 'utf8') : '';
   if (sha(previous) === oldPolicyHash || previous.trim() === policy.trim()) previous = '';
   const block = `${start}\n${policy}\n${end}`;
@@ -168,6 +185,7 @@ export function deployConfig({configDir, profile, dryRun = false, adopt = false,
   if (collisions.length) {
     throw Error(`${dryRun ? 'DRY RUN: ' : ''}Unmanaged agent files collide with generated roles: ${collisions.sort().join(', ')}; rerun with --adopt to back up and take ownership`);
   }
+  if (!dryRun && selectedProfile !== 'work') revokeInboxGenerationUnlocked(config);
   const backup = backupDir(config);
   if (dryRun) console.log(`DRY RUN: backup directory before any write: ${backup}`);
   else {
@@ -289,36 +307,42 @@ export function restoreBackup({configDir, stamp, dryRun = false}) {
     }
     return {relative, source, target: path.join(config, relative), content};
   });
-  const journalPath = path.join(config, 'stack-restore.json');
-  if (!dryRun) atomicWrite(journalPath, `${JSON.stringify({stamp, files: restored}, null, 2)}\n`);
-  const safetyBackup = path.join(config, 'stack-backups', `${stamp}-restore-${process.pid}`);
-  for (const {relative, source, target, content} of entries) {
-    const exists = fs.existsSync(target);
-    const differs = !exists || !fs.readFileSync(target).equals(content);
-    const saved = path.join(safetyBackup, relative);
-    if (exists && differs) {
-      if (dryRun) console.log(`DRY RUN: backup current ${target} -> ${saved}`);
+  const restoredProfile = entries.find(entry => entry.relative === 'stack-profile')?.content.toString('utf8').trim();
+  const publishRestore = () => {
+    if (!dryRun && restoredProfile === 'home') revokeInboxGenerationUnlocked(config);
+    const journalPath = path.join(config, 'stack-restore.json');
+    if (!dryRun) atomicWrite(journalPath, `${JSON.stringify({stamp, files: restored}, null, 2)}\n`);
+    const safetyBackup = path.join(config, 'stack-backups', `${stamp}-restore-${process.pid}`);
+    for (const {relative, source, target, content} of entries) {
+      const exists = fs.existsSync(target);
+      const differs = !exists || !fs.readFileSync(target).equals(content);
+      const saved = path.join(safetyBackup, relative);
+      if (exists && differs) {
+        if (dryRun) console.log(`DRY RUN: backup current ${target} -> ${saved}`);
+        else {
+          fs.mkdirSync(path.dirname(saved), {recursive: true});
+          fs.copyFileSync(target, saved);
+        }
+      }
+      if (dryRun) console.log(`DRY RUN: restore ${source} -> ${target}`);
       else {
-        fs.mkdirSync(path.dirname(saved), {recursive: true});
-        fs.copyFileSync(target, saved);
+        if (differs) atomicWrite(target, content);
+        console.log(`restored ${relative}`);
       }
     }
-    if (dryRun) console.log(`DRY RUN: restore ${source} -> ${target}`);
+    const restoredAgents = new Set(restored.filter(relative => path.dirname(relative) === 'agents' && relative.endsWith('.md'))
+      .map(relative => path.basename(relative)));
+    const state = readState(config);
+    state.managedAgents = state.managedAgents.filter(name => !restoredAgents.has(name) && !recoveredAgents.has(name));
+    if (dryRun) console.log(`DRY RUN: write ${statePath(config)}`);
     else {
-      if (differs) atomicWrite(target, content);
-      console.log(`restored ${relative}`);
+      writeState(config, state);
+      fs.unlinkSync(journalPath);
     }
-  }
-  const restoredAgents = new Set(restored.filter(relative => path.dirname(relative) === 'agents' && relative.endsWith('.md'))
-    .map(relative => path.basename(relative)));
-  const state = readState(config);
-  state.managedAgents = state.managedAgents.filter(name => !restoredAgents.has(name) && !recoveredAgents.has(name));
-  if (dryRun) console.log(`DRY RUN: write ${statePath(config)}`);
-  else {
-    writeState(config, state);
-    fs.unlinkSync(journalPath);
-  }
-  return {backup, restored};
+    return {backup, restored};
+  };
+  if (!dryRun && restoredProfile === 'home') return withInboxDeploymentLock(config, restoredProfile, publishRestore);
+  return publishRestore();
 }
 
 function option(args, name, fallback) {

@@ -8,7 +8,7 @@ import {deployCodex, resolveCodexHome} from './deploy-codex.mjs';
 import {syncSkills} from './install-skills.mjs';
 import {resolveProfile} from './profile.mjs';
 import {backupDir, normalizePlugins, recordPluginVersions, resolveConfigDir, setSerenaIdleTimeout, updateCliJson} from './lib/config.mjs';
-import {readState, writeState} from './lib/state.mjs';
+import {readState, recordReproducibility, writeState} from './lib/state.mjs';
 import {applySkillPolicy} from './lib/skill-policy.mjs';
 import {capture, captureWindowsPowerShell, download as downloadFile, npmCommand, run as runProcess, runScript as runProcessScript, setStepName, which, windowsPowerShellFlags} from './lib/proc.mjs';
 
@@ -419,7 +419,8 @@ export const allSteps = [
       else {
         const list = opencodeListing('plugin');
         console.log(list);
-        writeState(state.configDir, recordPluginVersions(readState(state.configDir), list));
+        const recorded = recordPluginVersions(readState(state.configDir), list);
+        writeState(state.configDir, recordReproducibility(recorded, {configDir: state.configDir}));
       }
       run('opencode', ['mcp', 'list']);
       console.log('Installed/updated. Context7 may request browser sign-in on its first lookup.');

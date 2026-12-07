@@ -1,0 +1,16 @@
+{
+  "envelope_id": "envelope-bot-1",
+  "type": "events_api",
+  "payload": {
+    "team_id": "T123",
+    "event": {
+      "type": "message",
+      "subtype": "bot_message",
+      "channel": "C123",
+      "ts": "1765123456.789012",
+      "bot_id": "B123",
+      "app_id": "A123",
+      "text": "ASSIGNMENT v1 | assignee=employee-42 | issue=ABC-123 | title=Fix export"
+    }
+  }
+}

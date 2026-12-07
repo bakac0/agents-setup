@@ -1,6 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {capture} from './proc.mjs';
 
+const setupRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const managedAgentPattern = /^[a-z0-9][a-z0-9-]*\.md$/;
 const defaults = () => ({schemaVersion: 1, managedAgents: [], plugins: {}});
 
@@ -63,4 +66,51 @@ export function mergePlugins(state, resolvedVersions) {
   const merged = {...state, plugins: {...state.plugins, ...resolvedVersions}};
   validateState(merged);
   return merged;
+}
+
+function observedVersion(command, args, env) {
+  try {
+    return capture(command, args, {env, stdoutOnly: true}) || null;
+  } catch {
+    return null;
+  }
+}
+
+function observedBacklogVersion(configDir, env) {
+  if (!configDir) return null;
+  try {
+    const config = JSON.parse(fs.readFileSync(path.join(configDir, 'work-inbox.json'), 'utf8').replace(/^\uFEFF/, ''));
+    const cli = config.backlogCli;
+    if (typeof cli !== 'string' || !path.isAbsolute(cli) || /\.(?:cmd|bat)$/i.test(cli) || /^npx(?:-cli)?(?:\.m?js|\.exe)?$/i.test(path.basename(cli))) return null;
+    return /\.m?js$/i.test(cli)
+      ? observedVersion(process.execPath, [cli, '--version'], env)
+      : observedVersion(cli, ['--version'], env);
+  } catch {
+    return null;
+  }
+}
+
+function fallbackRevision(root) {
+  try {
+    const {version} = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    return typeof version === 'string' && version.trim() ? version.trim() : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+export function recordReproducibility(state, {setupRoot: root = setupRoot, configDir, env = process.env} = {}) {
+  validateState(state);
+  const setupRevision = observedVersion('git', ['-C', root, 'describe', '--always', '--dirty'], env) || fallbackRevision(root);
+  return {
+    ...state,
+    setupRevision,
+    observedVersions: {
+      node: process.versions.node,
+      opencode: observedVersion('opencode', ['--version'], env),
+      backlog: observedBacklogVersion(configDir, env),
+      orca: observedVersion('orca', ['--version'], env),
+      plugins: {...state.plugins},
+    },
+  };
 }
