@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {loadInboxContext} from './lib/inbox-config.mjs';
-import {captureCandidate, parseManualPermalink, reconcileReceipts, withWriterLock} from './lib/inbox-store.mjs';
+import {captureCandidate, parseManualPermalink, reconcileReceipts, triageTask, withWriterLock} from './lib/inbox-store.mjs';
 import {
   calls,
   canonicalUrl,
@@ -287,6 +287,35 @@ function transientBacklog(t, world) {
 function manualCandidate(world, title = 'Retry transient creation') {
   return {title, origin: 'manual', source: parseManualPermalink(world.config, canonicalUrl)};
 }
+
+test('triage rechecks the enabled state before editing with a stale context', async t => {
+  const world = makeWorld(t);
+  initInbox(world);
+  const captured = capture(world);
+  assert.equal(captured.status, 0, captured.stderr);
+  const context = loadInboxContext({configDir: world.configDir, profile: 'work'});
+  const disabled = runInbox(world, ['disable']);
+  assert.equal(disabled.status, 0, disabled.stderr);
+
+  await assert.rejects(triageTask(context, {taskId: 'TASK-1', status: 'Accepted'}), /disabled/);
+  assert.doesNotMatch(fs.readFileSync(onlyTask(world), 'utf8'), /Accepted/);
+});
+
+test('recover rejects an unsupported Backlog version before retrying a create', t => {
+  const world = makeWorld(t);
+  initInbox(world);
+  const failed = capture(world, 'Retry later', {env: {FAKE_BACKLOG_FAIL_BEFORE_CREATE: '1'}});
+  assert.equal(failed.status, 0, failed.stderr);
+  const [{file, ...receipt}] = receipts(world);
+  receipt.nextAttemptAt = '2000-01-01T00:00:00.000Z';
+  fs.writeFileSync(file, JSON.stringify(receipt));
+
+  const recovered = runInbox(world, ['recover'], {env: {FAKE_BACKLOG_VERSION: '9.0.0'}});
+  assert.equal(recovered.status, 1, recovered.stdout);
+  assert.match(recovered.stderr, /1\.57\.4 is required/);
+  assert.deepEqual(receipts(world), [{file, ...receipt}]);
+  assert.equal(calls(world).filter(call => call.args[1] === 'create').length, 1);
+});
 
 test('a transient creation failure stays pending and recover retries only when due', async t => {
   const world = makeWorld(t);

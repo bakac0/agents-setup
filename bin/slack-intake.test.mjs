@@ -191,6 +191,24 @@ test('bot-then-reaction, remove/re-add and replay create at most one candidate',
   assert.equal(receipts(world)[0].origin, 'bot:assignment-v1');
 });
 
+test('a denied Slack replay preserves a pending create and its retry schedule', async t => {
+  const world = makeWorld(t);
+  initInbox(world);
+  const seeded = runInbox(world, ['capture', '--url', permalink, '--title', 'Retry later'], {
+    env: {FAKE_BACKLOG_FAIL_BEFORE_CREATE: '1'},
+  });
+  assert.equal(seeded.status, 0, seeded.stderr);
+  const before = receipts(world);
+  assert.equal(before[0].state, 'pending');
+  assert.ok(before[0].nextAttemptAt);
+
+  const outcome = await processSlackEnvelope(contextFor(world), reactionEnvelope(), {
+    api: {call: async () => ({ok: false, error: 'message_not_found'})},
+  });
+  assert.equal(outcome.ack, true);
+  assert.deepEqual(receipts(world), before);
+});
+
 test('a denied API read creates a sanitized blocked receipt and no fabricated task', async t => {
   const world = makeWorld(t);
   initInbox(world);

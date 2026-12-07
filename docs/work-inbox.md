@@ -128,7 +128,7 @@ node bin/inbox.mjs recover --profile work --force
 
 `--force` is the explicit stale-lock confirmation for control and writer locks. A live PID is refused even with force; unreadable locks require inspection. Never unlink a live lock or start multiple consumers for the same source.
 
-Capture, blocked-receipt persistence and recovery hold the short-lived control lock outside the writer lock. Profile revocation and home-profile publication hold the control lock without taking the writer lock. An in-flight capture therefore finishes its receipt/task transaction before revocation proceeds; a capture that acquires the lock after revocation reloads gating and aborts before writes. This prevents a profile switch from leaving a partial receipt or task.
+Capture, blocked-receipt persistence, recovery and triage hold the short-lived control lock outside the writer lock. Profile revocation and home-profile publication hold the control lock without taking the writer lock. An in-flight capture therefore finishes its receipt/task transaction before revocation proceeds; a capture that acquires the lock after revocation reloads gating and aborts before writes. This prevents a profile switch from leaving a partial receipt or task.
 
 ## Signed-out Orca terminal and project handoff
 

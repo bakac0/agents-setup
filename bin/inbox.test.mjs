@@ -61,7 +61,7 @@ test('triage accepts each inbox status and rejects statuses outside the configur
 
 test('hostile titles and Windows-style spaced CLI paths remain literal argument values', t => {
   const world = makeWorld(t);
-  const spacedDirectory = path.join(world.root, 'Windows style ; `tick` "quotes"');
+  const spacedDirectory = path.join(world.root, 'Windows style ; `tick`');
   const spacedCli = path.join(spacedDirectory, 'fake backlog.mjs');
   fs.mkdirSync(spacedDirectory, {recursive: true});
   fs.copyFileSync(fakeBacklog, spacedCli);
@@ -182,23 +182,24 @@ test('triage preserves unrelated edits and brief prints an editable untrusted-so
 test('configuration resolves symlinked inbox and project ancestors before safety checks', t => {
   const world = makeWorld(t);
   const alias = path.join(world.root, 'alias');
-  fs.symlinkSync(world.projectDir, alias);
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  fs.symlinkSync(world.projectDir, alias, linkType);
   assert.throws(() => validateInboxConfig({...world.config, inboxDir: path.join(alias, 'new', 'inbox')}), /project/);
   assert.throws(() => validateInboxConfig({...world.config, inboxDir: path.join(world.projectDir, 'inbox'), projects: {app: alias}}), /project/);
   fs.unlinkSync(alias);
   const cloud = path.join(world.root, 'Dropbox');
   fs.mkdirSync(cloud);
-  fs.symlinkSync(cloud, alias);
+  fs.symlinkSync(cloud, alias, linkType);
   assert.throws(() => validateInboxConfig({...world.config, inboxDir: path.join(alias, 'new', 'inbox')}), /cloud/i);
   fs.unlinkSync(alias);
   const repo = path.join(world.root, 'Other Repository');
   fs.mkdirSync(path.join(repo, '.git'), {recursive: true});
-  fs.symlinkSync(repo, alias);
+  fs.symlinkSync(repo, alias, linkType);
   assert.throws(() => validateInboxConfig({...world.config, inboxDir: path.join(alias, 'new', 'inbox')}), /Git checkout/);
   fs.unlinkSync(alias);
   const safe = path.join(world.root, 'safe');
   fs.mkdirSync(safe);
-  fs.symlinkSync(safe, alias);
+  fs.symlinkSync(safe, alias, linkType);
   assert.doesNotThrow(() => validateInboxConfig({...world.config, inboxDir: path.join(alias, 'new', 'inbox')}));
 });
 

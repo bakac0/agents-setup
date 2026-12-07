@@ -132,7 +132,7 @@ export async function recordBlockedCandidate(context, {source, origin, errorCode
       const key = receiptKey(fresh.config, source);
       const file = path.join(fresh.receiptsDir, `${key}.json`);
       const existing = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
-      if (existing?.state === 'committed') return existing;
+      if (existing?.state === 'committed' || existing?.state === 'pending') return existing;
       const receipt = {
         schemaVersion: 1,
         key,
@@ -193,7 +193,7 @@ export async function processSlackEnvelope(context, envelope, dependencies = {})
       errorCode: error.code,
       capturedAt: now().toISOString(),
     });
-    return {ack: true, kind: receipt.state === 'committed' ? 'captured' : 'blocked', receipt};
+    return {ack: true, kind: receipt.state === 'blocked' ? 'blocked' : 'captured', receipt};
   }
   const receipt = await capture(context, candidate);
   return {ack: true, kind: 'captured', receipt};

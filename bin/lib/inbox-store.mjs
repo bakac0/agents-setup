@@ -176,6 +176,7 @@ function freshEnabledContext(context) {
 }
 
 function createUnlocked(context, receipt, options) {
+  verifyBacklogVersion(context);
   receipt.attempts++;
   receipt.state = 'pending';
   saveReceipt(context, receipt, options.validate);
@@ -298,7 +299,6 @@ function validateCandidate(context, candidate) {
 export async function captureCandidate(context, candidate, options = {}) {
   requireEnabled(context);
   validateCandidate(context, candidate);
-  verifyBacklogVersion(context);
   return withControlLock(context, options, () => {
     const fresh = freshEnabledContext(context);
     validateCandidate(fresh, candidate);
@@ -344,24 +344,27 @@ export async function triageTask(context, {taskId, title, status, project, issue
   if (title === undefined && status === undefined && project === undefined && issue === undefined) throw Error('Triage requires --title, --status, --project or --issue.');
   if (title !== undefined && (!title.trim() || title.length > 500)) throw Error('Triage titles must contain 1-500 characters.');
   if (status !== undefined && !REQUIRED_STATUSES.includes(status)) throw Error(`Status must be one of ${REQUIRED_STATUSES.join(', ')}.`);
-  if (project !== undefined && !Object.hasOwn(context.config.projects, project)) throw Error(`Unknown project alias ${project}.`);
   if (issue !== undefined && (!/^[A-Za-z0-9._-]+$/.test(issue) || issue.length > 100)) throw Error('Issue keys may contain letters, digits, dots, underscores and hyphens only.');
-  return withWriterLock(context, options, () => {
-    requireEnabled(context);
-    const current = viewTask(context, taskId);
-    let description;
-    if (project !== undefined || issue !== undefined) {
-      const existing = readMetadata(current.description || '');
-      const metadata = {...existing.metadata};
-      if (project !== undefined) metadata.project = project;
-      if (issue !== undefined) metadata.issue = issue;
-      const block = `<!-- agents-setup-metadata\n${JSON.stringify(metadata)}\n-->`;
-      description = existing.match
-        ? current.description.replace(markerBlock, block)
-        : `${current.description || ''}${current.description ? '\n' : ''}${block}`;
-    }
-    editTask(context, taskId, {title, status, description});
-    return viewTask(context, taskId);
+  return withControlLock(context, options, () => {
+    const fresh = freshEnabledContext(context);
+    if (project !== undefined && !Object.hasOwn(fresh.config.projects, project)) throw Error(`Unknown project alias ${project}.`);
+    return withWriterLock(fresh, options, () => {
+      options.validate?.();
+      const current = viewTask(fresh, taskId);
+      let description;
+      if (project !== undefined || issue !== undefined) {
+        const existing = readMetadata(current.description || '');
+        const metadata = {...existing.metadata};
+        if (project !== undefined) metadata.project = project;
+        if (issue !== undefined) metadata.issue = issue;
+        const block = `<!-- agents-setup-metadata\n${JSON.stringify(metadata)}\n-->`;
+        description = existing.match
+          ? current.description.replace(markerBlock, block)
+          : `${current.description || ''}${current.description ? '\n' : ''}${block}`;
+      }
+      editTask(fresh, taskId, {title, status, description});
+      return viewTask(fresh, taskId);
+    });
   });
 }
 
