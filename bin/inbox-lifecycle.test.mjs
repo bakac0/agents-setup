@@ -344,7 +344,8 @@ test('disable waits for an in-flight creation and no task or receipt changes aft
     if (disabling) await disabling;
   }
   assert.equal((await capturing).status, 0);
-  assert.equal((await disabling).status, 0);
+  const disableResult = await disabling;
+  assert.equal(disableResult.status, 0, disableResult.stderr);
   assert.equal(readConfig(world).enabled, false);
   assert.equal(taskFiles(world).length, 1);
   assert.equal(receipts(world)[0].state, 'committed');

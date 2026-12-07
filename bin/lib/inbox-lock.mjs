@@ -9,7 +9,8 @@ function lockPid(file) {
     const {pid} = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (!Number.isInteger(pid) || pid <= 0) throw Error('invalid PID');
     return pid;
-  } catch {
+  } catch (error) {
+    if (error.code === 'ENOENT') throw error;
     throw Error('Control lock is unreadable; inspect it before recovery.');
   }
 }
@@ -28,7 +29,13 @@ function tryAcquire(file, force) {
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
       if (!force) {
-        const pid = lockPid(file);
+        let pid;
+        try { pid = lockPid(file); }
+        catch (error) {
+          // The owner may release the lock after our link collided.
+          if (error.code === 'ENOENT') return false;
+          throw error;
+        }
         if (!running(pid)) throw Error(`Stale control lock from dead PID ${pid}; rerun recover with --force after confirming it is dead.`);
         return pid;
       }

@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {loadInboxContext} from './lib/inbox-config.mjs';
-import {withControlLock} from './lib/inbox-lock.mjs';
+import {withControlLock, withControlLockSync} from './lib/inbox-lock.mjs';
 import {initInbox, makeWorld} from '../test/fixtures/inbox/helpers.mjs';
 
 test('control lock excludes concurrent operations and releases after completion', async t => {
@@ -41,4 +41,32 @@ test('control lock requires explicit recovery of a dead PID and never removes a 
   await assert.rejects(withControlLock(context, {timeoutMs: 0}, () => {}), /--force/);
   await withControlLock(context, {force: true}, () => {});
   assert.equal(fs.existsSync(lock), false);
+  fs.writeFileSync(lock, '{');
+  await assert.rejects(withControlLock(context, {}, () => {}), /unreadable/);
+  assert.throws(() => withControlLockSync(context, {}, () => {}), /unreadable/);
+  assert.equal(fs.readFileSync(lock, 'utf8'), '{');
 });
+
+for (const [name, acquire] of [['async', withControlLock], ['sync', withControlLockSync]]) {
+  test(`${name} control lock retries when the owner releases between collision and PID read`, async t => {
+    const world = makeWorld(t);
+    const context = loadInboxContext({configDir: world.configDir, profile: 'work'});
+    fs.mkdirSync(context.metadataDir, {recursive: true});
+    const lock = path.join(context.metadataDir, 'control.lock');
+    fs.writeFileSync(lock, JSON.stringify({pid: process.pid}));
+    const link = fs.linkSync;
+    t.mock.method(fs, 'linkSync', (from, to) => {
+      try { return link(from, to); }
+      catch (error) {
+        if (to === lock && error.code === 'EEXIST') fs.unlinkSync(lock);
+        throw error;
+      }
+    });
+    const result = await acquire(context, {retryMs: 0}, () => {
+      assert.equal(JSON.parse(fs.readFileSync(lock, 'utf8')).pid, process.pid);
+      return 'completed';
+    });
+    assert.equal(result, 'completed');
+    assert.equal(fs.existsSync(lock), false);
+  });
+}
