@@ -7,7 +7,7 @@ import {atomicWrite, deployConfig} from './deploy-config.mjs';
 import {deployCodex, resolveCodexHome} from './deploy-codex.mjs';
 import {syncSkills} from './install-skills.mjs';
 import {resolveProfile} from './profile.mjs';
-import {backupDir, normalizePlugins, recordPluginVersions, resolveConfigDir, setSerenaIdleTimeout, updateCliJson} from './lib/config.mjs';
+import {backupDir, configurePythonMcp, normalizePlugins, recordPluginVersions, resolveConfigDir, updateCliJson} from './lib/config.mjs';
 import {readState, recordReproducibility, writeState} from './lib/state.mjs';
 import {applySkillPolicy} from './lib/skill-policy.mjs';
 import {capture, captureWindowsPowerShell, download as downloadFile, npmCommand, run as runProcess, runScript as runProcessScript, setStepName, which, windowsPowerShellFlags} from './lib/proc.mjs';
@@ -56,14 +56,12 @@ function opencodeListing(kind) {
   return capture('opencode', [kind, 'list']);
 }
 
-function ensureMcp(name, args, {update = false} = {}) {
-  if (!update) {
-    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const present = new RegExp(`(^|[^a-z0-9_-])${escaped}([^a-z0-9_-]|$)`, 'i').test(opencodeListing('mcp'));
-    if (present) {
-      console.log(`Preserving existing MCP: ${name}`);
-      return;
-    }
+function ensureMcp(name, args) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const present = new RegExp(`(^|[^a-z0-9_-])${escaped}([^a-z0-9_-]|$)`, 'i').test(opencodeListing('mcp'));
+  if (present) {
+    console.log(`Preserving existing MCP: ${name}`);
+    return;
   }
   run('opencode', ['mcp', 'add', name, '--global', ...args]);
 }
@@ -294,10 +292,11 @@ export const allSteps = [
       const python = ['tool', 'run', '--isolated', '--python', '3.13'];
       // Isolated versioned caches leave running MCP environments and locked executables intact.
       run(uv, ['tool', 'run', '--isolated', '--refresh', '--python', '3.13', '--from', 'serena-agent@latest', 'serena', '--help']);
-      ensureMcp('serena', ['--', uv, ...python, '--from', 'serena-agent@latest', 'serena', 'start-mcp-server',
-        '--context', 'agent', '--project-from-cwd', '--open-web-dashboard', 'false'], {update: true});
-      if (state.dryRun) console.log(`DRY RUN: setSerenaIdleTimeout ${state.configDir}`);
-      else setSerenaIdleTimeout(state.configDir, path.join(state.configDir, 'cli-packages', 'node_modules', 'jsonc-parser'));
+      const command = [uv, ...python, '--from', 'serena-agent@latest', 'serena', 'start-mcp-server',
+        '--context', 'agent', '--project-from-cwd', '--open-web-dashboard', 'false'];
+      // The CLI replaces the entire entry and cannot set the protocol.
+      if (state.dryRun) console.log(`DRY RUN: configurePythonMcp ${state.configDir}`);
+      else configurePythonMcp(state.configDir, command);
     },
   },
   {
