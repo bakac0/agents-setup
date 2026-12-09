@@ -23,6 +23,10 @@ Model IDs are not copied into documentation. Read `profiles/work.json` or `profi
 
 ## Agent sources and ownership
 
+Delegate through OpenCode’s native subagents. If a previous deployment installed a managed `builder-worker.md`, the next OpenCode deployment backs it up and removes it.
+
+Shared instructions now deploy from `myagents/global.md`, not the setup checkout's `AGENTS.md`. The latter stays repository-local and forbids agent-maintained project memory here. Consuming projects follow their own policy and the shared first-use `.projectmem/{plans,decisions,evidence}/` convention; product documentation remains in `docs/`. Do not overwrite existing project policy.
+
 | Before | Now |
 |---|---|
 | Hand-maintained flat `myagents/*.md` | `myagents/roles.json`, `myagents/body/*.md`, `myagents/partials/*.md` |
@@ -55,6 +59,10 @@ The active profile supplies `translator.model`. Deployment writes `<config>/plug
 | Doctor | `node bin/doctor.mjs` adds read-only local/runtime diagnostics; `--offline` omits runtime probes |
 
 Explicit skill-toggle choices and legacy toggle files are preserved. Use the [standalone skill wrappers](README.md#skills) when resolving legacy install conflicts. Ordinary skills remain Vercel-owned; local adaptations do not replace upstream package managers.
+
+## Installer state
+
+Use the [separate work/home installation commands](README.md#install-or-update) on each host, including preview and Doctor. Older `stack-state.json` files remain readable. Installer finalization adds `setupRevision` and `observedVersions` for comparison across hosts; unavailable probes remain `null`.
 
 ## Rollback
 

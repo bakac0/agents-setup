@@ -6,10 +6,13 @@ A shared engineering environment for OpenCode v2 and Codex. Both clients use the
 
 Run from this checkout. Preview first, then use the same entry point to install or update:
 
-```bash
-bash bin/install-all.sh --profile work --dry-run
-bash bin/install-all.sh --profile work
-```
+| Work PC | Home PC |
+|---|---|
+| `node bin/install.mjs --profile work --dry-run` | `node bin/install.mjs --profile home --dry-run` |
+| `node bin/install.mjs --profile work` | `node bin/install.mjs --profile home` |
+| `node bin/doctor.mjs --profile work` | `node bin/doctor.mjs --profile home` |
+
+Run only the appropriate column on each host. Update the setup checkout through Git; do not sync project memory, sessions or credentials between machines. Bash wrappers accept the same flags: `bash bin/install-all.sh --profile work`.
 
 PowerShell equivalent:
 
@@ -60,7 +63,7 @@ The roster is defined in [`myagents/roles.json`](myagents/roles.json); deploymen
 | `workflow` | Repeated authorized SaaS operations, read-only by default |
 | `git-manager` | Authorized local branches, staging and Conventional Commits |
 
-Model IDs and effort variants live only in [`profiles/*.json`](profiles/). `node bin/doctor.mjs` validates model coverage and reports the selected profile and translator model; it does not currently print per-role effective assignments. Use the profile source for assignments and `--with-model` for catalog availability, not proof of successful inference.
+Model IDs and effort variants live only in [`profiles/*.json`](profiles/). Doctor validates both mappings, compares the selected profile's installed agent model/variant IDs and translator, and reports drift. It does not print every effective runtime assignment. `--with-model` checks only the selected profile's catalog, not successful inference.
 
 Adaptive routing starts with the lightest route justified by risk:
 - Simple: isolated Builder work, targeted checks, risk-based review.
@@ -72,11 +75,15 @@ Adaptive routing starts with the lightest route justified by risk:
 
 The Orchestrator is the only dispatcher. `subagent-driven-development` and `implement-spec` are disabled dispatch skills; leaf agents cannot spawn children. Reviewers cannot edit, but permitted shell checks are not a hard read-only sandbox.
 
+The shared workflow is provider-neutral: straightforward answers may use zero children; known fixes use one Builder, with failed checks returned to that owner. Resolve review roles from the local profile. A second reasoning variant is not a second model; opaque gateway aliases leave independence unverified. Delegate through the current client’s native subagents. OpenCode uses its configured specialists, with one level of delegation and at most two independent writers. Orca Orchestration and Orca worker launches are disabled by the workflow instructions. Work Codex specialists inherit their session model and provider.
+
 ## Profiles
 
 `work` uses the configured LiteLLM provider assignments; `home` uses OpenAI assignments and effort variants. Agent bodies and permission presets are shared. Each profile also owns `translator.model`; credentials and model availability remain machine-specific.
 
 Selection precedence: `--profile work|home` > `AGENT_STACK_PROFILE` > `<config>/stack-profile`. Initial installation requires a selection. `<config>` resolves from `OPENCODE_CONFIG_DIR`, otherwise `$XDG_CONFIG_HOME/opencode`, otherwise `~/.config/opencode`. Switching profiles redeploys the translator configuration, backing up changed files rather than preserving old settings in place.
+
+Home uses its local ChatGPT authorization; quota failure does not authorize a metered API fallback.
 
 ## Diagnostics
 
@@ -92,6 +99,8 @@ Doctor never writes configuration. Default checks combine local files with free 
 Results: **PASS** = check satisfied, **WARN** = drift or optional setup needs attention, **FAIL** = required input or invariant failed, **SKIP** = unavailable or intentionally omitted. Exit 0 means no FAIL (warnings/skips may remain); exit 1 means FAIL or a CLI error.
 
 Checks include tools, profile coverage, deployed agents/instructions, ownership state, skills, config parsing, plugin registrations, translator files/config, MCP listings and permission invariants. IDs such as `agents.deployed`, `plugins.duplicates`, `translator.config` and `models` identify the failing area. Registration/listing is not proof of live plugin activation or functional MCP requests.
+
+Installer state at `<config>/stack-state.json` records `setupRevision` and `observedVersions.node`, `.opencode`, `.orca` and `.plugins`. Unavailable tool probes are `null`; older state remains readable. These are observations, not pins or proof of runtime activation. Permission checks describe **source policy**, not runtime enforcement.
 
 ## Skills
 
@@ -117,9 +126,9 @@ context-mode is opt-in, local-only, and not installed by this stack. **Never ena
 
 ## Testing and CI
 
-Run `npm ci` to install pinned development dependencies, then `npm test`. [`bin/test.mjs`](bin/test.mjs) discovers top-level `bin/*.test.mjs`. Tests cover generation/permissions, deployment/restore, configuration edits, skill policy, translator fail-open behavior and Doctor with isolated fixtures/stubs.
+Run `npm ci` to install pinned development dependencies, then `npm test` and `npm run lint`. [`bin/test.mjs`](bin/test.mjs) discovers top-level `bin/*.test.mjs`. Tests cover generation/permissions, deployment/restore, configuration edits, skill policy, translator fail-open behavior and Doctor with isolated fixtures/stubs.
 
-The [CI workflow](.github/workflows/ci.yml) declares Ubuntu, macOS and Windows × Node 22.20 and 24, running `npm ci` and `npm test`. This is a configured matrix, not a claim that those jobs have passed. Tests do not prove real package installation, live plugin activation, provider authentication, model quality or rendered browser correctness.
+The [CI workflow](.github/workflows/ci.yml) declares Ubuntu, macOS and Windows × Node 22.20 and 24, running `npm ci`, `npm test` and `npm run lint`. This is a configured matrix, not a claim that those jobs have passed. Tests do not prove real package installation, live plugin activation, provider authentication, model quality or rendered browser correctness. See the [workflow verification matrix](docs/workflow-verification.md).
 
 ## Known limits
 
@@ -135,7 +144,8 @@ The [CI workflow](.github/workflows/ci.yml) declares Ubuntu, macOS and Windows �
 
 ## References
 
-- [Migration and rollback](MIGRATION.md), [engineering rules](AGENTS.md), [optional tools](docs/optional-tools.md)
+- [Migration and rollback](MIGRATION.md), [shared engineering rules](myagents/global.md), [repository rules](AGENTS.md), [optional tools](docs/optional-tools.md)
+- [Workflow verification](docs/workflow-verification.md)
 - [OpenCode v2 plugin API](https://opencode.ai/v2/docs/build/plugins/), [OpenCode instructions](https://opencode.ai/docs/instructions/)
 - [Vercel Skills CLI](https://github.com/vercel-labs/skills), [Ponytail](https://github.com/DietrichGebert/ponytail)
 - [RTK supported agents](https://github.com/rtk-ai/rtk/blob/develop/docs/guide/getting-started/supported-agents.md), [context-mode](https://github.com/mksglu/context-mode)

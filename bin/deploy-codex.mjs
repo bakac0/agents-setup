@@ -42,7 +42,7 @@ function mergeInstructions(previous, instructions) {
 
 export function deployCodex({codexHome, profile, uv, existingMcp = [], dryRun = false, validateConfig = () => {}}) {
   const {roles, profileConfig, rendered} = renderStackAgents(profile);
-  const policy = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8').trimEnd();
+  const policy = fs.readFileSync(path.join(root, 'myagents/global.md'), 'utf8').trimEnd();
   const agentDir = path.join(codexHome, 'agents');
   if (fs.existsSync(agentDir) && !fs.lstatSync(agentDir).isDirectory()) throw Error(`Expected a regular directory: ${agentDir}`);
   const changes = [];

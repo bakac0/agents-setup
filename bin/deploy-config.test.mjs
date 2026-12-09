@@ -56,6 +56,29 @@ for (const [profile, prefix] of [['work', 'litellm/'], ['home', 'openai/']]) {
   });
 }
 
+test('global-md-deployment preserves unmanaged text and allows consuming-project memory', () => {
+  const config = mk();
+  try {
+    fs.writeFileSync(path.join(config, 'AGENTS.md'), 'Personal before\n');
+    const result = run(config, ['--profile', 'work']);
+    assert.equal(result.status, 0, result.stderr);
+    const deployed = fs.readFileSync(path.join(config, 'AGENTS.md'), 'utf8');
+    const global = fs.readFileSync(path.join(root, 'myagents/global.md'), 'utf8').trim();
+    const local = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
+    assert.ok(deployed.startsWith('Personal before\n\n<!-- agent-stack:begin -->\n'));
+    assert.equal(deployed.split(global).length - 1, 1);
+    assert.equal(deployed.split('<!-- agent-stack:begin -->').length - 1, 1);
+    assert.equal(deployed.split('<!-- agent-stack:end -->').length - 1, 1);
+    assert.match(global, /\.projectmem\/plans/);
+    assert.match(global, /first relevant use/);
+    assert.match(global, /never overwrite existing project policy/i);
+    assert.doesNotMatch(global, /Do not create `\.projectmem\/`/);
+    assert.match(local, /Do not create `\.projectmem\/`/);
+  } finally {
+    fs.rmSync(config, {recursive: true, force: true});
+  }
+});
+
 test('missing, empty and unknown profiles fail without writes; legacy skills exits 2', () => {
   const config = mk();
   try {
@@ -244,7 +267,7 @@ test('a legacy-named file that is a current role is never pruned', () => {
     for (const file of ['deploy-config.mjs', 'profile.mjs']) {
       fs.copyFileSync(path.join(root, 'bin', file), path.join(repo, 'bin', file));
     }
-    for (const file of ['agents.mjs', 'config.mjs', 'jsonc.mjs', 'state.mjs']) {
+    for (const file of ['agents.mjs', 'config.mjs', 'jsonc.mjs', 'proc.mjs', 'state.mjs']) {
       fs.copyFileSync(path.join(root, 'bin', 'lib', file), path.join(repo, 'bin', 'lib', file));
     }
     fs.copyFileSync(path.join(root, 'AGENTS.md'), path.join(repo, 'AGENTS.md'));
@@ -524,15 +547,15 @@ test('an unsafe --agents-dir role is rejected before backup, writes or state mut
   }
 });
 
-test('uses an alternate generated source and prunes only previously managed agents', () => {
+test('deployment backs up the retired managed worker and respects an alternate agent source', () => {
   const config = mk();
   try {
     const agentsDir = path.join(config, 'agents');
     fs.mkdirSync(agentsDir);
-    fs.writeFileSync(path.join(agentsDir, 'ghost.md'), 'managed stale');
+    fs.writeFileSync(path.join(agentsDir, 'builder-worker.md'), 'managed stale');
     fs.writeFileSync(path.join(agentsDir, 'personal.md'), 'user');
     fs.writeFileSync(path.join(config, 'stack-state.json'), JSON.stringify({
-      schemaVersion: 1, managedAgents: ['ghost.md'], plugins: {},
+      schemaVersion: 1, managedAgents: ['builder-worker.md'], plugins: {},
     }));
     const source = path.join(config, 'source-agents');
     fs.cpSync(path.join(root, 'myagents'), source, {recursive: true});
@@ -543,16 +566,16 @@ test('uses an alternate generated source and prunes only previously managed agen
 
     const result = run(config, ['--profile', 'work', '--agents-dir', source]);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /removed ghost\.md \(backed up\)/);
+    assert.match(result.stdout, /removed builder-worker\.md \(backed up\)/);
     assert.doesNotMatch(result.stdout, /removed personal\.md/);
-    assert.equal(fs.existsSync(path.join(agentsDir, 'ghost.md')), false);
+    assert.equal(fs.existsSync(path.join(agentsDir, 'builder-worker.md')), false);
     assert.equal(fs.readFileSync(path.join(agentsDir, 'personal.md'), 'utf8'), 'user');
     assert.match(fs.readFileSync(path.join(agentsDir, 'analyst.md'), 'utf8'), /Alternate generated analyst/);
-    assert.equal(managedAgents(config).includes('ghost.md'), false);
+    assert.equal(managedAgents(config).includes('builder-worker.md'), false);
     assert.equal(managedAgents(config).length, 14);
     const backups = path.join(config, 'stack-backups');
     const stamp = fs.readdirSync(backups)[0];
-    assert.equal(fs.readFileSync(path.join(backups, stamp, 'agents', 'ghost.md'), 'utf8'), 'managed stale');
+    assert.equal(fs.readFileSync(path.join(backups, stamp, 'agents', 'builder-worker.md'), 'utf8'), 'managed stale');
     const personalBackups = fs.readdirSync(backups, {recursive: true})
       .filter(name => name.endsWith(`${path.sep}personal.md`) || name === 'personal.md');
     assert.deepEqual(personalBackups, []);
@@ -757,7 +780,7 @@ test('missing profile files and agent model mappings fail before deployment', ()
     for (const file of ['deploy-config.mjs', 'profile.mjs']) {
       fs.copyFileSync(path.join(root, 'bin', file), path.join(repo, 'bin', file));
     }
-    for (const file of ['agents.mjs', 'config.mjs', 'jsonc.mjs', 'state.mjs']) {
+    for (const file of ['agents.mjs', 'config.mjs', 'jsonc.mjs', 'proc.mjs', 'state.mjs']) {
       fs.copyFileSync(path.join(root, 'bin', 'lib', file), path.join(repo, 'bin', 'lib', file));
     }
     const invoke = () => spawnSync(process.execPath, [path.join(repo, 'bin/deploy-config.mjs'), '--profile', 'work', '--config-dir', config], {encoding: 'utf8'});
