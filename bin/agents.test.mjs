@@ -55,7 +55,7 @@ for (const profile of ['work', 'home']) {
 
 test('roster preserves every surviving step budget and model ID', () => {
   const expectedSteps = {
-    orchestrator: 54, planner: 24, 'builder-simple': 20, 'builder-medium': 38,
+    planner: 24, 'builder-simple': 20, 'builder-medium': 38,
     'builder-hard': 55, reviewer: 27, 'reviewer-independent': 26,
     research: 27, analyst: 40, vision: 18, workflow: 34,
   };
@@ -83,6 +83,7 @@ test('roster preserves every surviving step budget and model ID', () => {
   for (const role of roles) assert.equal(role.steps, expectedSteps[role.name], role.name);
   for (const profile of ['work', 'home']) {
     const models = input(profile).models;
+    assert.doesNotMatch(renderAgents(input(profile))['orchestrator.md'], /^steps:/m);
     for (const name of roster) assert.equal(models[name].model, expectedModels[profile][name], `${profile}.${name}`);
   }
 });

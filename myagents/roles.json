@@ -1218,7 +1218,6 @@
       "name": "orchestrator",
       "description": "Efficient primary dispatcher; answers straightforward questions directly with zero children, delegates substantive work, coordinates planning, review and verification.",
       "mode": "primary",
-      "steps": 54,
       "permissions": "orchestrator",
       "body": "orchestrator.md"
     },
