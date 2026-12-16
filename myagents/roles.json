@@ -1254,7 +1254,7 @@
     },
     {
       "name": "builder-hard",
-      "description": "Long-horizon cross-module implementation, migrations and complex debugging after plan approval.",
+      "description": "Long-horizon cross-module implementation, migrations and complex debugging within the authorized plan.",
       "mode": "subagent",
       "steps": 55,
       "permissions": "builder",

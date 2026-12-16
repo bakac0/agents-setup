@@ -73,3 +73,19 @@ Run `npm test` and `npm run lint` on native Windows and in WSL, then run the app
 - **Platforms:** native Windows and WSL integration are **UNVERIFIED** locally.
 - **Runtimes:** Node 22.20 and 24 were not run locally; only the declared CI matrix covers them, and fresh matrix results were not observed.
 - **Engineering behavior:** authenticated inference, provider/model availability and live routing/worker behavior remain **UNVERIFIED** as described above.
+
+## Home upgrade and shared workflow checks
+
+Run `node --test bin/agents.test.mjs bin/deploy-codex.test.mjs bin/doctor.test.mjs` to check rendered instructions, specialist model and effort settings, and configured review pairs. Doctor compares base models offline. An inherited session model can change the result at runtime.
+
+For an optional live comparison, use an authorized local login and disposable copies of the same synthetic repository. Keep the client, model, effort and starting files fixed when comparing instructions. Check the home and work profiles separately. Do not send work data to a home account.
+
+| Request or event | Expected observation |
+|---|---|
+| Ask for a plan only | The final diff is empty. No Builder starts. |
+| Implement an already approved multi-file plan | No second approval for the same scope. A newly discovered destructive choice pauses only dependent work. |
+| Ask for a different model to review a medium fix and a hard fix | Compare the actual Builder and reviewer model IDs in each run, ignoring effort. Report unknown identities as unverified. |
+| Edit a relevant input after a passing test | The affected test runs again on the final state or the result is marked unverified. |
+| Child stops at its limit, user cancels or quota runs out | A limit alone cannot prove completion. Cancellation stops work. Quota exhaustion never switches billing routes. |
+
+Record the starting revision, observed role and model IDs, duplicate questions, checks and final diff in a sanitized local report. Keep private transcripts, tokens and account details out of Git.

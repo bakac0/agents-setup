@@ -247,3 +247,20 @@ test('renderer rejects malformed roles and profiles with specific errors', () =>
     assert.throws(() => renderAgents(args), expected, label);
   }
 });
+
+test('both profiles preserve approval boundaries and require current evidence', () => {
+  const policy = fs.readFileSync(path.join(root, 'myagents/global.md'), 'utf8');
+  assert.match(policy, /staged, unstaged and\s+untracked inputs/i);
+  assert.match(policy, /rerun affected checks/i);
+  for (const profile of ['home', 'work']) {
+    const agents = renderAgents(input(profile));
+    const lead = agents['orchestrator.md'];
+    assert.match(lead, /plan-only request.*without implementing/i);
+    assert.match(lead, /wait for required approval before dependent edits/i);
+    assert.match(lead, /honor prior approval for unchanged scope/i);
+    assert.match(lead, /compare both candidates against the actual Builder model/i);
+    assert.match(lead, /stop affected calls on quota exhaustion/i);
+    assert.match(agents['builder-hard.md'], /before editing, check the tools, access and environment/i);
+    assert.match(agents['reviewer.md'], /stale or missing checks as .UNVERIFIED/i);
+  }
+});

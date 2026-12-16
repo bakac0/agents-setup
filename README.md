@@ -69,7 +69,7 @@ Model IDs and effort variants live only in [`profiles/*.json`](profiles/). Docto
 Adaptive routing starts with the lightest route justified by risk:
 - Simple: isolated Builder work, targeted checks, risk-based review.
 - Standard: multi-file Builder work, substantive review and verification.
-- Complex: evidence, Planner, approval, implementation and review.
+- Complex changes use evidence, a Planner, implementation and review. Resolve open decisions before dependent edits.
 - Architectural: high-risk planning, bounded model debate and an ADR before implementation.
 - Bugfix: reproduce, diagnose, add regression coverage, fix and verify at the observed complexity.
 - Research/docs/Git: route to the corresponding scoped role; escalate only on evidence.
@@ -77,6 +77,10 @@ Adaptive routing starts with the lightest route justified by risk:
 The Orchestrator is the only dispatcher. `subagent-driven-development` and `implement-spec` are disabled dispatch skills; leaf agents cannot spawn children. Reviewers cannot edit, but permitted shell checks are not a hard read-only sandbox.
 
 The shared workflow is provider-neutral: straightforward answers may use zero children; known fixes use one Builder, with failed checks returned to that owner. Resolve review roles from the local profile. A second reasoning variant is not a second model; opaque gateway aliases leave independence unverified. Local workers use one supervised level, initially at most two nonoverlapping writers. `builder-worker` is OpenCode-only; Codex keeps the existing Builder specialists, and work Codex specialists inherit their session model/provider.
+
+A plan-only request ends with the plan. An implementation request covers routine reversible edits and checks within scope. The Orchestrator uses Plannotator for requested sign-off and outstanding high-risk or material decisions. Independent authorized work can continue while one part waits.
+
+Verification follows risk. A small change can still need integration evidence. Rerun affected checks after the tested inputs change, including uncommitted changes. See [workflow verification](docs/workflow-verification.md) for examples.
 
 ## Profiles
 
