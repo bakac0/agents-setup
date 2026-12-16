@@ -113,3 +113,20 @@ test('upgrading retires only owned Codex roles', t => {
   assert.equal(fs.readFileSync(userAgent, 'utf8'), 'name = "custom"\n');
   assert.ok(fs.readdirSync(path.join(dir, 'stack-backups'), {recursive: true}).some(file => file.endsWith('old-specialist.toml')));
 });
+
+test('home specialists split each OpenCode selector into Codex model and effort', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-home-models-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const {agents} = JSON.parse(fs.readFileSync(path.join(root, 'profiles/home.json'), 'utf8'));
+  const {roles} = JSON.parse(fs.readFileSync(path.join(root, 'myagents/roles.json'), 'utf8'));
+  deployCodex({codexHome: dir, profile: 'home', uv: 'uv', existingMcp: ['context7', 'serena']});
+  for (const {name, mode} of roles) {
+    if (mode !== 'subagent') continue;
+    const toml = fs.readFileSync(path.join(dir, 'agents', name + '.toml'), 'utf8');
+    const model = /^model = "([^"]+)"$/m.exec(toml)?.[1];
+    const effort = /^model_reasoning_effort = "([^"]+)"$/m.exec(toml)?.[1];
+    assert.ok(model && effort, name);
+    assert.equal('openai/' + model + '#' + effort, agents[name].model, name);
+  }
+  assert.equal(fs.existsSync(path.join(dir, 'config.toml')), false);
+});

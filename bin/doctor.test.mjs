@@ -387,3 +387,33 @@ test('profile drift, instruction budget, and unmanaged agents are reported by na
   assert.equal(check(results, 'instructions.deployed').status, 'WARN');
   assert.match(check(results, 'agents.deployed').detail, /custom.md/);
 });
+
+test('offline review pairs use the selected profile and compare both reviewer roles', t => {
+  const f = fixture(t);
+  const review = profile => check(runDoctor({profile, configDir: f.configDir, home: f.home, offline: true}), 'profile.review');
+  const home = review('home');
+  assert.equal(home.status, 'PASS', home.detail);
+  assert.match(home.detail, /builder-medium -> reviewer-independent\b/);
+  assert.match(home.detail, /builder-worker -> reviewer-independent\b/);
+  assert.match(home.detail, /builder-hard -> reviewer,/);
+  const work = review('work');
+  assert.equal(work.status, 'PASS', work.detail);
+  assert.match(work.detail, /builder-medium -> reviewer,/);
+});
+
+test('same-base variants and opaque routes cannot establish cross-model review', t => {
+  const f = fixture(t);
+  f.roles.roles.push({name: 'builder-hard', permissions: 'builder'});
+  const file = path.join(f.repoRoot, 'profiles/home.json');
+  const profile = JSON.parse(fs.readFileSync(file, 'utf8'));
+  profile.agents['builder-hard'] = {model: 'openai/gpt-6.3-astra#high'};
+  profile.agents.reviewer.model = 'openai/gpt-6.3-astra#medium';
+  profile.agents['reviewer-independent'] = {model: 'litellm/auto'};
+  f.roles.roles.push({name: 'reviewer-independent', permissions: 'reviewer'});
+  f.write(path.join(f.repoRoot, 'myagents/roles.json'), f.roles);
+  f.write(file, profile);
+  const result = check(f.run({profile: 'home', offline: true}), 'profile.review');
+  assert.equal(result.status, 'WARN');
+  assert.match(result.detail, /independence unverified for builder-hard/i);
+  assert.deepEqual(f.calls, []);
+});

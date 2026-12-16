@@ -413,7 +413,7 @@ test('Ponytail initializes lite once and backs up all stale skills without dry-r
       fs.writeFileSync(path.join(root, 'ponytail', 'SKILL.md'), `personal ${index}`);
     }
     const script = `const {configurePonytail} = await import(${JSON.stringify(pathToFileURL(path.join(root, 'bin/install.mjs')).href)}); configurePonytail({configDir: ${JSON.stringify(config)}, dryRun: process.env.PONYTAIL_TEST_DRY === '1'});`;
-    const run = dry => spawnSync(process.execPath, ['--input-type=module', '-e', script], {encoding: 'utf8', env: {...process.env, HOME: dir, USERPROFILE: dir, XDG_CONFIG_HOME: path.join(dir, 'xdg'), PONYTAIL_TEST_DRY: dry ? '1' : '0'}});
+    const run = dry => spawnSync(process.execPath, ['--input-type=module', '-e', script], {encoding: 'utf8', env: {...process.env, HOME: dir, USERPROFILE: dir, CODEX_HOME: path.join(dir, '.codex'), XDG_CONFIG_HOME: path.join(dir, 'xdg'), PONYTAIL_TEST_DRY: dry ? '1' : '0'}});
     const preview = run(true);
     assert.equal(preview.status, 0, preview.stderr);
     assert.match(preview.stdout, /DRY RUN:.*write/);

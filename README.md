@@ -84,7 +84,13 @@ The shared workflow is provider-neutral: straightforward answers may use zero ch
 
 Selection precedence: `--profile work|home` > `AGENT_STACK_PROFILE` > `<config>/stack-profile`. Initial installation requires a selection. `<config>` resolves from `OPENCODE_CONFIG_DIR`, otherwise `$XDG_CONFIG_HOME/opencode`, otherwise `~/.config/opencode`. Switching profiles redeploys the translator configuration, backing up changed files rather than preserving old settings in place.
 
-Home uses its local ChatGPT authorization; quota failure does not authorize a metered API fallback.
+### Home with ChatGPT Pro
+
+Use [OpenCode's ChatGPT sign-in](https://opencode.ai/docs/providers/#chatgpt) via `/connect` → OpenAI → Sign in with ChatGPT. Check `/models` for the IDs and effort variants in [home.json](profiles/home.json) before updating. In Codex, sign in with ChatGPT and check [the CLI model picker](https://learn.chatgpt.com/docs/models) with `/model`. The installer preserves your Codex lead model and login. The profile sets the OpenCode lead and the specialists in both clients.
+
+The home profile reserves the strongest reasoning assignments for hard planning, hard builds and a second review model. Ordinary implementation and coordination share a model. Translation, routine Git work and small fixes keep lighter assignments. The `profile.review` check in Doctor lists the first configured reviewer on a different base model for each Builder. Confirm the actual models in the session, especially when specialists inherit the lead model.
+
+After installing, run `node bin/doctor.mjs --profile home --with-model` for the OpenCode catalog. This checks base IDs only. It cannot confirm your plan, effort support or remaining quota. If a model is unavailable, keep the previous setup or restore it using [MIGRATION.md](MIGRATION.md). Stop affected calls at quota exhaustion. Never switch to API-key billing or another provider without explicit approval.
 
 ## Diagnostics
 

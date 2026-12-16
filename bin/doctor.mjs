@@ -7,6 +7,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {resolveConfigDir, requiredPlugins, retiredPlugins} from './lib/config.mjs';
 import {readState} from './lib/state.mjs';
 import {loadJsonc} from './lib/jsonc.mjs';
+import {compareModelIdentity} from './lib/model-identity.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = file => fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
@@ -99,6 +100,22 @@ export function runDoctor({configDir = resolveConfigDir(), profile, offline = fa
     const extra = Object.keys(data.agents || {}).filter(role => !names.includes(role));
     return missing.length || extra.length ? fail(`Missing models: ${missing.join(', ') || 'none'}; extra keys: ${extra.join(', ') || 'none'}.`,
       `Align profiles/${name}.json agents with myagents/roles.json.`) : ok(`Every role has a model in ${name}; no extra keys.`);
+  });
+  check('profile.review', () => {
+    const agents = profiles[selected]?.agents;
+    if (!agents || !roster) return skip('Roster or selected profile unavailable.');
+    const builders = roster.roles.filter(role => role.permissions === 'builder');
+    if (!builders.length) return skip('No Builder roles in this roster.');
+    const pairs = [], unresolved = [];
+    for (const {name} of builders) {
+      const reviewer = ['reviewer', 'reviewer-independent'].find(candidate =>
+        compareModelIdentity(agents[name]?.model, agents[candidate]?.model) === 'different');
+      if (reviewer) pairs.push(`${name} -> ${reviewer}`);
+      else unresolved.push(name);
+    }
+    const detail = `Configured cross-model review for ${selected}: ${pairs.join(', ') || 'none'}. Verify actual session models at runtime.`;
+    return unresolved.length ? warn(`${detail} Independence unverified for ${unresolved.join(', ')}.`,
+      'Check base model identities in the active profile. A new effort setting alone does not change the model.') : ok(detail);
   });
   check('config.symlink', () => {
     const linked = candidate => fs.existsSync(candidate) && fs.lstatSync(candidate).isSymbolicLink();

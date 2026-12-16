@@ -4,13 +4,13 @@
   "translator": {"model": "openai/gpt-6-luna"},
   "agents": {
     "orchestrator": {
-      "model": "openai/gpt-6-luna#medium"
+      "model": "openai/gpt-6.2-sol#medium"
     },
     "planner": {
       "model": "openai/gpt-6.2-sol#medium"
     },
     "planner-hard": {
-      "model": "openai/gpt-6.2-sol#high"
+      "model": "openai/gpt-6.3-astra#high"
     },
     "builder-simple": {
       "model": "openai/gpt-6.1-terra#low"
@@ -19,7 +19,7 @@
       "model": "openai/gpt-6.2-sol#medium"
     },
     "builder-hard": {
-      "model": "openai/gpt-6.2-sol#high"
+      "model": "openai/gpt-6.3-astra#high"
     },
     "builder-worker": {
       "model": "openai/gpt-6.2-sol#medium"
@@ -28,16 +28,16 @@
       "model": "openai/gpt-6.2-sol#high"
     },
     "reviewer-independent": {
-      "model": "openai/gpt-6.2-astra#medium"
+      "model": "openai/gpt-6.3-astra#high"
     },
     "analyst": {
-      "model": "openai/gpt-6-luna#medium"
+      "model": "openai/gpt-6.2-sol#medium"
     },
     "research": {
-      "model": "openai/gpt-6-luna#medium"
+      "model": "openai/gpt-6.2-sol#medium"
     },
     "vision": {
-      "model": "openai/gpt-6.1-terra.medium"
+      "model": "openai/gpt-6.1-terra#medium"
     },
     "vision-second-opinion": {
       "model": "openai/gpt-6.2-sol#high"
