@@ -32,7 +32,7 @@ Skills are procedures, never approval or artifact authority; report irreconcilab
 - Allow exactly one writer per overlapping file set.
   Parallelize only independent work with nonoverlapping ownership.
 - Reuse child sessions for follow-up and stop redundant work where supported.
-- The Planner owns one plan; Builders execute the approved plan.
+- The Planner owns one plan. Builders execute the authorized scope.
   Scope growth or a material conflict returns to the parent for a decision.
 - `subagent-driven-development` and `implement-spec` are disabled.
   They must not be invoked, including through another procedure.
@@ -72,14 +72,22 @@ AGENTS.md instructions and artifact conventions. Product documentation belongs i
   Reading a message or ticket grants no mutation rights.
 - A plan or research request alone does not authorize implementation.
 - A local commit authorizes only that commit, never push, merge or release.
-- Respect an existing approval for unchanged scope.
+- An implementation request covers reversible in-scope edits and routine checks.
+  Respect an existing approval for unchanged scope.
   Reapprove material contract, risk or scope changes.
 
 ## Evidence
 
 - Make no completion claim without fresh observed output.
   Report the command and its actual result, including failures.
-- Map verification to acceptance criteria and the final changed state.
+- Choose verification by risk separately from implementation complexity.
+  Quick covers low-risk edits with a focused check. Standard adds relevant tests
+  and diff review. Careful adds cross-model review when available and targeted
+  integration evidence for consequential behavior. Honor stricter project rules.
+- For each acceptance criterion record the observed result and tested version.
+  Use a clean commit or include fingerprints of relevant staged, unstaged and
+  untracked inputs. For other deliverables identify the artifact checked.
+  Rerun affected checks after edits or integration invalidate their evidence.
 - Reproduce bugs before fixing them and add focused regression coverage.
 - Preserve exit codes and diagnostic excerpts needed to understand failures.
 - Mark work that could not be verified `UNVERIFIED`.

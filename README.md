@@ -49,8 +49,7 @@ The roster is defined in [`myagents/roles.json`](myagents/roles.json); deploymen
 | Role | Purpose |
 |---|---|
 | `orchestrator` | Triage, dispatch, coordination and integration |
-| `planner` | Technical plans for complex changes |
-| `planner-hard` | High-risk, cross-system planning |
+| `planner` | One read-only planner for requested plans, complex changes and cross-system architecture |
 | `builder-simple` | Small isolated code, test and documentation changes |
 | `builder-medium` | Ordinary multi-file implementation and refactoring |
 | `builder-worker` | OpenCode primary entry point for a local worker; reuses the medium Builder mapping |
@@ -69,7 +68,7 @@ Model IDs and effort variants live only in [`profiles/*.json`](profiles/). Docto
 Adaptive routing starts with the lightest route justified by risk:
 - Simple: isolated Builder work, targeted checks, risk-based review.
 - Standard: multi-file Builder work, substantive review and verification.
-- Complex: evidence, Planner, approval, implementation and review.
+- Complex changes use evidence, a Planner, implementation and review. Resolve open decisions before dependent edits.
 - Architectural: high-risk planning, bounded model debate and an ADR before implementation.
 - Bugfix: reproduce, diagnose, add regression coverage, fix and verify at the observed complexity.
 - Research/docs/Git: route to the corresponding scoped role; escalate only on evidence.
@@ -78,13 +77,23 @@ The Orchestrator is the only dispatcher. `subagent-driven-development` and `impl
 
 The shared workflow is provider-neutral: straightforward answers may use zero children; known fixes use one Builder, with failed checks returned to that owner. Resolve review roles from the local profile. A second reasoning variant is not a second model; opaque gateway aliases leave independence unverified. Local workers use one supervised level, initially at most two nonoverlapping writers. `builder-worker` is OpenCode-only; Codex keeps the existing Builder specialists, and work Codex specialists inherit their session model/provider.
 
+A plan-only request ends with the plan. An implementation request covers routine reversible edits and checks within scope. The Orchestrator uses Plannotator for requested sign-off and outstanding high-risk or material decisions. Independent authorized work can continue while one part waits.
+
+Verification follows risk. A small change can still need integration evidence. Rerun affected checks after the tested inputs change, including uncommitted changes. See [workflow verification](docs/workflow-verification.md) for examples.
+
 ## Profiles
 
 `work` uses the configured LiteLLM provider assignments; `home` uses OpenAI assignments and effort variants. Agent bodies and permission presets are shared. Each profile also owns `translator.model`; credentials and model availability remain machine-specific.
 
 Selection precedence: `--profile work|home` > `AGENT_STACK_PROFILE` > `<config>/stack-profile`. Initial installation requires a selection. `<config>` resolves from `OPENCODE_CONFIG_DIR`, otherwise `$XDG_CONFIG_HOME/opencode`, otherwise `~/.config/opencode`. Switching profiles redeploys the translator configuration, backing up changed files rather than preserving old settings in place.
 
-Home uses its local ChatGPT authorization; quota failure does not authorize a metered API fallback.
+### Home with ChatGPT Pro
+
+Use [OpenCode's ChatGPT sign-in](https://opencode.ai/docs/providers/#chatgpt) via `/connect` → OpenAI → Sign in with ChatGPT. Check `/models` for the IDs and effort variants in [home.json](profiles/home.json) before updating. In Codex, sign in with ChatGPT and check [the CLI model picker](https://learn.chatgpt.com/docs/models) with `/model`. The installer preserves your Codex lead model and login. The profile sets the OpenCode lead and the specialists in both clients.
+
+The home Orchestrator shares its model and high reasoning effort with the planner, hard builder and alternate reviewer. Routine implementation, translation and Git work use lighter models. The `profile.review` check in Doctor lists the first configured reviewer on a different base model for each Builder. Confirm the actual models in the session, especially when specialists inherit the lead model.
+
+After installing, run `node bin/doctor.mjs --profile home --with-model` for the OpenCode catalog. This checks base IDs only. It cannot confirm your plan, effort support or remaining quota. If a model is unavailable, keep the previous setup or restore it using [MIGRATION.md](MIGRATION.md). Stop affected calls at quota exhaustion. Never switch to API-key billing or another provider without explicit approval.
 
 ## Diagnostics
 

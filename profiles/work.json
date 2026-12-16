@@ -9,9 +9,6 @@
     "planner": {
       "model": "litellm/claude-opus-5-5"
     },
-    "planner-hard": {
-      "model": "litellm/claude-opus-5-5"
-    },
     "builder-simple": {
       "model": "litellm/deepseek-v4.1-flash"
     },

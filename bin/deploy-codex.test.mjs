@@ -26,7 +26,7 @@ test('Codex deployment preserves local settings, adopts matching roles and is id
   const global = fs.readFileSync(path.join(root, 'myagents/global.md'), 'utf8').trim();
   assert.equal(instructions.split(global).length - 1, 1);
   assert.doesNotMatch(instructions, /Do not create `\.projectmem\/`/);
-  assert.equal(fs.readdirSync(path.join(dir, 'agents')).length, 13);
+  assert.equal(fs.readdirSync(path.join(dir, 'agents')).length, 12);
   const configText = fs.readFileSync(config, 'utf8');
   assert.match(configText, /^model = "local-model"/);
   assert.match(configText, /\[mcp_servers.serena\]/);
@@ -67,7 +67,7 @@ test('Codex-only dry run can preview a fresh CODEX_HOME without invoking Codex',
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /OpenCode not found/);
   assert.match(result.stdout, /scope: global \| agents: codex/);
-  assert.match(result.stdout, /Codex profile home: 13 specialists/);
+  assert.match(result.stdout, /Codex profile home: 12 specialists/);
   assert.equal(fs.existsSync(codexHome), false);
   assert.equal(fs.existsSync(opencodeHome), false);
 });
@@ -104,12 +104,29 @@ test('upgrading retires only owned Codex roles', t => {
   const options = {codexHome: dir, uv: 'uv', existingMcp: ['context7', 'serena']};
   const agents = path.join(dir, 'agents');
   fs.mkdirSync(agents);
-  const retired = path.join(agents, 'old-specialist.toml');
-  fs.writeFileSync(retired, '# Managed by agents-setup\nname = "old-specialist"\n');
+  const retired = path.join(agents, 'planner-hard.toml');
+  fs.writeFileSync(retired, '# Managed by agents-setup\nname = "planner-hard"\n');
   const userAgent = path.join(agents, 'custom.toml');
   fs.writeFileSync(userAgent, 'name = "custom"\n');
   deployCodex({...options, profile: 'home'});
   assert.equal(fs.existsSync(retired), false);
   assert.equal(fs.readFileSync(userAgent, 'utf8'), 'name = "custom"\n');
-  assert.ok(fs.readdirSync(path.join(dir, 'stack-backups'), {recursive: true}).some(file => file.endsWith('old-specialist.toml')));
+  assert.ok(fs.readdirSync(path.join(dir, 'stack-backups'), {recursive: true}).some(file => file.endsWith('planner-hard.toml')));
+});
+
+test('home specialists split each OpenCode selector into Codex model and effort', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-home-models-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const {agents} = JSON.parse(fs.readFileSync(path.join(root, 'profiles/home.json'), 'utf8'));
+  const {roles} = JSON.parse(fs.readFileSync(path.join(root, 'myagents/roles.json'), 'utf8'));
+  deployCodex({codexHome: dir, profile: 'home', uv: 'uv', existingMcp: ['context7', 'serena']});
+  for (const {name, mode} of roles) {
+    if (mode !== 'subagent') continue;
+    const toml = fs.readFileSync(path.join(dir, 'agents', name + '.toml'), 'utf8');
+    const model = /^model = "([^"]+)"$/m.exec(toml)?.[1];
+    const effort = /^model_reasoning_effort = "([^"]+)"$/m.exec(toml)?.[1];
+    assert.ok(model && effort, name);
+    assert.equal('openai/' + model + '#' + effort, agents[name].model, name);
+  }
+  assert.equal(fs.existsSync(path.join(dir, 'config.toml')), false);
 });

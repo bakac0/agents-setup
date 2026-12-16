@@ -7,11 +7,11 @@ import {renderAgents} from './lib/agents.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const roster = [
-  'orchestrator', 'planner', 'planner-hard', 'builder-simple', 'builder-medium',
+  'orchestrator', 'planner', 'builder-simple', 'builder-medium',
   'builder-hard', 'builder-worker', 'reviewer', 'reviewer-independent', 'research', 'analyst',
   'vision', 'vision-second-opinion', 'workflow', 'git-manager',
 ];
-const removed = ['builder-expert', 'reviewer-fast', 'tester', 'repo-scout'];
+const removed = ['planner-hard', 'builder-expert', 'reviewer-fast', 'tester', 'repo-scout'];
 const markdown = directory => Object.fromEntries(
   fs.readdirSync(directory).filter(name => name.endsWith('.md')).sort()
     .map(name => [name, fs.readFileSync(path.join(directory, name), 'utf8')]),
@@ -34,7 +34,7 @@ function namePattern(name) {
 }
 
 for (const profile of ['work', 'home']) {
-  test(`${profile}: rendering is deterministic and emits exactly the 15 profile roles`, () => {
+  test(`${profile}: rendering is deterministic and emits exactly the 14 profile roles`, () => {
     const first = renderAgents(input(profile));
     const second = renderAgents(input(profile));
     assert.equal(JSON.stringify(first), JSON.stringify(second));
@@ -55,14 +55,14 @@ for (const profile of ['work', 'home']) {
 
 test('roster preserves every surviving step budget and model ID', () => {
   const expectedSteps = {
-    planner: 24, 'builder-simple': 20, 'builder-medium': 38,
+    'builder-simple': 20, 'builder-medium': 38,
     'builder-hard': 55, 'builder-worker': 38, reviewer: 27, 'reviewer-independent': 26,
     research: 27, analyst: 40, vision: 18, workflow: 34,
   };
   const expectedModels = {
     work: {
       orchestrator: 'litellm/deepseek-v4.1-flash', planner: 'litellm/claude-opus-5-5',
-      'planner-hard': 'litellm/claude-opus-5-5', 'builder-simple': 'litellm/deepseek-v4.1-flash',
+      'builder-simple': 'litellm/deepseek-v4.1-flash',
       'builder-medium': 'litellm/qwen4-max', 'builder-hard': 'litellm/claude-opus-5-5',
       'builder-worker': 'litellm/qwen4-max',
       reviewer: 'litellm/kimi-k3.1-pro', 'reviewer-independent': 'litellm/kimi-k3.1-pro',
@@ -71,13 +71,13 @@ test('roster preserves every surviving step budget and model ID', () => {
       workflow: 'litellm/deepseek-v4.1-flash', 'git-manager': 'litellm/deepseek-v4.1-flash',
     },
     home: {
-      orchestrator: 'openai/gpt-6-luna#medium', planner: 'openai/gpt-6.2-sol#medium',
-      'planner-hard': 'openai/gpt-6.2-sol#high', 'builder-simple': 'openai/gpt-6.1-terra#low',
-      'builder-medium': 'openai/gpt-6.2-sol#medium', 'builder-hard': 'openai/gpt-6.2-sol#high',
+      orchestrator: 'openai/gpt-6.3-astra#high', planner: 'openai/gpt-6.3-astra#high',
+      'builder-simple': 'openai/gpt-6.1-terra#low',
+      'builder-medium': 'openai/gpt-6.2-sol#medium', 'builder-hard': 'openai/gpt-6.3-astra#high',
       'builder-worker': 'openai/gpt-6.2-sol#medium',
-      reviewer: 'openai/gpt-6.2-sol#high', 'reviewer-independent': 'openai/gpt-6.2-astra#medium',
-      research: 'openai/gpt-6-luna#medium', analyst: 'openai/gpt-6-luna#medium',
-      vision: 'openai/gpt-6.1-terra.medium', 'vision-second-opinion': 'openai/gpt-6.2-sol#high',
+      reviewer: 'openai/gpt-6.2-sol#high', 'reviewer-independent': 'openai/gpt-6.3-astra#high',
+      research: 'openai/gpt-6.2-sol#medium', analyst: 'openai/gpt-6.2-sol#medium',
+      vision: 'openai/gpt-6.1-terra#medium', 'vision-second-opinion': 'openai/gpt-6.2-sol#high',
       workflow: 'openai/gpt-6.1-terra#low', 'git-manager': 'openai/gpt-6-luna#medium',
     },
   };
@@ -97,7 +97,7 @@ test('stored permission presets preserve their invariants', () => {
   assert.equal(orchestrator.some(p => p.action === 'edit' && p.effect === 'allow'), false);
   const dispatchable = orchestrator.filter(p => p.action === 'subagent' && p.effect === 'allow').map(p => p.resource).sort();
   assert.deepEqual(dispatchable, roster.filter(name => !['orchestrator', 'builder-worker'].includes(name)).sort());
-  for (const role of ['planner', 'planner-hard', 'reviewer', 'reviewer-independent']) {
+  for (const role of ['planner', 'reviewer', 'reviewer-independent']) {
     assert.ok(byRole[role].some(p => p.action === 'edit' && p.effect === 'deny'), role);
   }
   for (const role of ['builder-simple', 'builder-medium', 'builder-hard', 'builder-worker']) {
@@ -150,7 +150,7 @@ test('stored permission presets apply ordered last-match-wins wildcards', async 
       ['shell', 'node bin/install.mjs --profile work', 'deny'],
       ['shell', 'git push', 'deny'],
     ]],
-    [['planner', 'planner-hard'], [
+    ['planner', [
       ['edit', '.projectmem/work/x/plans/p.md', 'deny'],
       ['edit', 'src/a.ts', 'deny'],
       ['shell', 'git push', 'deny'],
@@ -245,5 +245,22 @@ test('renderer rejects malformed roles and profiles with specific errors', () =>
     const args = input();
     mutate(args);
     assert.throws(() => renderAgents(args), expected, label);
+  }
+});
+
+test('both profiles preserve approval boundaries and require current evidence', () => {
+  const policy = fs.readFileSync(path.join(root, 'myagents/global.md'), 'utf8');
+  assert.match(policy, /staged, unstaged and\s+untracked inputs/i);
+  assert.match(policy, /rerun affected checks/i);
+  for (const profile of ['home', 'work']) {
+    const agents = renderAgents(input(profile));
+    const lead = agents['orchestrator.md'];
+    assert.match(lead, /plan-only request.*without implementing/i);
+    assert.match(lead, /wait for required approval before dependent edits/i);
+    assert.match(lead, /honor prior approval for unchanged scope/i);
+    assert.match(lead, /compare both candidates against the actual Builder model/i);
+    assert.match(lead, /stop affected calls on quota exhaustion/i);
+    assert.match(agents['builder-hard.md'], /before editing, check the tools, access and environment/i);
+    assert.match(agents['reviewer.md'], /stale or missing checks as .UNVERIFIED/i);
   }
 });
