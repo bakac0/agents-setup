@@ -19,7 +19,7 @@
       "model": "litellm/qwen4-max"
     },
     "builder-hard": {
-      "model": "litellm/kimi-k3.1-pro"
+      "model": "litellm/claude-opus-5-5"
     },
     "builder-worker": {
       "model": "litellm/qwen4-max"
