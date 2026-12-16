@@ -6,7 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {test} from 'node:test';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {preflightWindowsUv, steps} from './install.mjs';
-import {updateCliJson} from './lib/config.mjs';
+import {configurePythonMcp, updateCliJson} from './lib/config.mjs';
 import {loadJsonc} from './lib/jsonc.mjs';
 import {captureWindowsPowerShell, download, runScript, windowsPowerShellEnv} from './lib/proc.mjs';
 
@@ -153,6 +153,60 @@ test('optional step failure warns and continues', async () => {
   assert.equal(result.status, 0);
   assert.deepEqual(ran, ['optional', 'later']);
   assert.match(result.warnings.join('\n'), /WARNING:.*Optional work.*boom/);
+});
+
+test('MCP installer pins the protocol on fresh and repeated Serena installs', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-mcp-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const file = path.join(dir, 'opencode.json');
+  const command = ['uv', 'serena', 'start-mcp-server'];
+  configurePythonMcp(dir, command);
+  const fresh = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.deepEqual(fresh.mcp.servers.serena, {type: 'local', command, protocol: '2026-07-28'});
+  assert.equal(fresh.experimental.location_idle_timeout, '5 minutes');
+  assert.deepEqual(Object.keys(fresh.mcp.servers), ['serena']);
+  const before = fs.readFileSync(file, 'utf8');
+  configurePythonMcp(dir, command);
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+});
+
+test('MCP installer repairs existing default launchers without replacing user settings', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-mcp-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const file = path.join(dir, 'opencode.jsonc');
+  const projectmem = {
+    type: 'local',
+    command: ['uv', 'tool', 'run', '--isolated', '--python', '3.13', '--from', 'projectmem@latest', 'python', '-m', 'projectmem.mcp_server'],
+  };
+  const existing = {mcp: {servers: {
+    serena: {type: 'local', command: ['old-command'], timeout: '10 seconds'},
+    projectmem,
+    n8n: {type: 'local', command: ['n8n']},
+  }}, experimental: {location_idle_timeout: '10 minutes'}};
+  fs.writeFileSync(file, '// keep this comment\n' + JSON.stringify(existing, null, 2));
+  const command = ['uv', 'serena', 'start-mcp-server'];
+  configurePythonMcp(dir, command);
+  const source = fs.readFileSync(file, 'utf8');
+  assert.match(source, /^\/\/ keep this comment/);
+  assert.deepEqual(loadJsonc().parse(source), {mcp: {servers: {
+    ...existing.mcp.servers,
+    serena: {...existing.mcp.servers.serena, command, protocol: '2026-07-28'},
+    projectmem: {...projectmem, protocol: '2026-07-28'},
+  }}, experimental: existing.experimental});
+});
+
+test('MCP installer does not change a custom or explicitly configured ProjectMem protocol', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-mcp-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const file = path.join(dir, 'opencode.json');
+  for (const projectmem of [
+    {type: 'local', command: ['custom-launcher']},
+    {type: 'local', command: ['uv', '--from', 'projectmem@latest', 'python', '-m', 'projectmem.mcp_server'], protocol: 'legacy'},
+  ]) {
+    fs.writeFileSync(file, JSON.stringify({mcp: {servers: {projectmem}}}));
+    configurePythonMcp(dir, ['uv', 'serena', 'start-mcp-server']);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).mcp.servers.projectmem, projectmem);
+  }
 });
 
 test('updateCliJson preserves existing mode and uses 0600 for new files', () => {

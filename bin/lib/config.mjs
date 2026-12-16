@@ -61,53 +61,69 @@ export function updateCliJson(configDir, {check = false} = {}) {
   }
 }
 
-export function setSerenaIdleTimeout(configDir, jsoncModulePath) {
+export function configurePythonMcp(configDir, command) {
   const jsonc = loadJsonc({configDir});
-  const candidates = ['opencode.json', 'opencode.jsonc'];
-  const matches = [];
-  let hasIdleTimeout = false;
-  for (const name of candidates) {
-    const file = path.join(configDir, name);
-    if (!fs.existsSync(file)) continue;
-    const source = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
+  const candidates = ['opencode.json', 'opencode.jsonc'].map(name => path.join(configDir, name));
+  const files = candidates.filter(file => fs.existsSync(file));
+  const configs = (files.length ? files : candidates.slice(0, 1)).map(file => {
+    const source = files.length ? fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '') : '{}\n';
     const errors = [];
     const config = jsonc.parse(source, errors, {allowTrailingComma: true});
     if (errors.length) throw Error(`Cannot parse ${file}: ${JSON.stringify(errors)}`);
-    if (config?.experimental?.location_idle_timeout !== undefined) hasIdleTimeout = true;
-    if (config?.mcp?.servers?.serena !== undefined) {
-      if (config.mcp.servers.serena?.type !== 'local') {
-        throw Error(`Expected a local Serena MCP server in ${file}`);
-      }
-      matches.push({file, source, config});
-    }
+    return {file, source, config};
+  });
+  const mcpPath = ['mcp', 'servers'];
+  const protocol = '2026-07-28';
+  const serenaEntries = configs.filter(({config}) => config?.mcp?.servers?.serena !== undefined);
+  if (serenaEntries.length > 1) throw Error('Ambiguous Serena MCP entries in both global config files');
+  const serenaConfig = serenaEntries[0] || configs[0];
+  const serena = serenaConfig.config?.mcp?.servers?.serena;
+  if (serena !== undefined && serena?.type !== 'local') {
+    throw Error(`Expected a local Serena MCP server in ${serenaConfig.file}`);
   }
-  if (matches.length !== 1) {
-    throw Error(matches.length ? 'Ambiguous Serena MCP entries in both global config files' :
-      'Serena MCP entry not found in global opencode.json or opencode.jsonc');
+  const set = (entry, keys, value) => {
+    const source = entry.updated ?? entry.source;
+    entry.updated = jsonc.applyEdits(source, jsonc.modify(source, keys, value, {
+      formattingOptions: {insertSpaces: true, tabSize: 2, eol: source.includes('\r\n') ? '\r\n' : '\n'},
+    }));
+  };
+  if (!serena) {
+    set(serenaConfig, [...mcpPath, 'serena'], {type: 'local', command, protocol});
+  } else {
+    if (!isDeepStrictEqual(serena.command, command)) set(serenaConfig, [...mcpPath, 'serena', 'command'], command);
+    if (serena.protocol !== protocol) set(serenaConfig, [...mcpPath, 'serena', 'protocol'], protocol);
   }
-  const {file, source, config} = matches[0];
-  if (config.experimental !== undefined &&
-      (!config.experimental || typeof config.experimental !== 'object' || Array.isArray(config.experimental))) {
+  const experimental = serenaConfig.config?.experimental;
+  if (experimental !== undefined && (!experimental || typeof experimental !== 'object' || Array.isArray(experimental))) {
     throw Error('Invalid experimental config object');
   }
-  if (hasIdleTimeout) {
-    process.stdout.write('Preserving existing location_idle_timeout setting.\n');
-    return;
+  if (!configs.some(({config}) => config?.experimental?.location_idle_timeout !== undefined)) {
+    set(serenaConfig, ['experimental', 'location_idle_timeout'], '5 minutes');
   }
-  const edits = jsonc.modify(source, ['experimental', 'location_idle_timeout'], '5 minutes', {
-    formattingOptions: {insertSpaces: true, tabSize: 2, eol: '\n'},
-  });
-  const updated = jsonc.applyEdits(source, edits);
-  if (updated !== source) {
+  const projectmemEntries = configs.filter(({config}) => config?.mcp?.servers?.projectmem !== undefined);
+  if (projectmemEntries.length === 1) {
+    const [entry] = projectmemEntries;
+    const projectmem = entry.config.mcp.servers.projectmem;
+    const launch = projectmem?.command;
+    // Only migrate the known modern uv launcher; leave custom or explicitly configured servers alone.
+    if (projectmem?.type === 'local' && projectmem.protocol === undefined && Array.isArray(launch) &&
+        /(^|[\\/])uv(?:\.exe)?$/i.test(launch[0]) &&
+        isDeepStrictEqual(launch.slice(-5), ['--from', 'projectmem@latest', 'python', '-m', 'projectmem.mcp_server'])) {
+      set(entry, [...mcpPath, 'projectmem', 'protocol'], protocol);
+    }
+  }
+  for (const {file, source, updated} of configs) {
+    if (updated === undefined || updated === source) continue;
     const temp = `${file}.${process.pid}.tmp`;
+    const mode = files.includes(file) ? fs.statSync(file).mode & 0o777 : 0o600;
     try {
-      fs.writeFileSync(temp, updated, {flag: 'wx', mode: fs.statSync(file).mode & 0o777});
+      fs.writeFileSync(temp, updated, {flag: 'wx', mode});
       fs.renameSync(temp, file);
     } finally {
       if (fs.existsSync(temp)) fs.unlinkSync(temp);
     }
   }
-  process.stdout.write(`Serena idle lifecycle configured in ${file}.\n`);
+  process.stdout.write(`Serena MCP configured in ${serenaConfig.file}.\n`);
 }
 
 export const retiredPlugins = new Set(['@tarquinen/opencode-dcp', 'opencode-beads']);
