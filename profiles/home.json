@@ -4,7 +4,7 @@
   "translator": {"model": "openai/gpt-6-luna"},
   "agents": {
     "orchestrator": {
-      "model": "openai/gpt-6.2-sol#medium"
+      "model": "openai/gpt-6.3-astra#high"
     },
     "planner": {
       "model": "openai/gpt-6.2-sol#medium"

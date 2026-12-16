@@ -71,7 +71,7 @@ test('roster preserves every surviving step budget and model ID', () => {
       workflow: 'litellm/deepseek-v4.1-flash', 'git-manager': 'litellm/deepseek-v4.1-flash',
     },
     home: {
-      orchestrator: 'openai/gpt-6.2-sol#medium', planner: 'openai/gpt-6.2-sol#medium',
+      orchestrator: 'openai/gpt-6.3-astra#high', planner: 'openai/gpt-6.2-sol#medium',
       'planner-hard': 'openai/gpt-6.3-astra#high', 'builder-simple': 'openai/gpt-6.1-terra#low',
       'builder-medium': 'openai/gpt-6.2-sol#medium', 'builder-hard': 'openai/gpt-6.3-astra#high',
       'builder-worker': 'openai/gpt-6.2-sol#medium',
