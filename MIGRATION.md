@@ -2,14 +2,14 @@
 
 This revision replaces the previous flat agent set with generated configuration, ownership-tracked deployment and read-only diagnostics. Start with the [README installation preview](README.md#install-or-update); inspect changes before applying them to the server used by OpenChamber. Nothing here claims Windows or live plugin activation has been verified.
 
-## Roster: 18 → 14, plus the OpenCode worker entry point
+## Roster of 14 OpenCode roles and 12 Codex specialists
 
 The canonical names are in [`myagents/roles.json`](myagents/roles.json). Update saved dispatch targets and personal instructions using this mapping:
 
 | Previous role(s) | Current role(s) | Change |
 |---|---|---|
 | `orchestrator` | `orchestrator` | Single routing authority; no self-dispatch |
-| `planner`, `planner-hard` | Same names | Shared body, separate assignments |
+| `planner`, `planner-hard` | `planner` | One read-only planner for all planning tasks, with no explicit OpenCode step cap |
 | `builder-simple`, `builder-medium`, `builder-hard` | Same names | Shared body, scoped complexity tiers |
 | No primary Builder entry point | `builder-worker` | OpenCode primary role, shared Builder body and medium mapping; not a Codex specialist |
 | `builder-expert` | `builder-hard` | Exceptional work folds into the hard tier |
@@ -19,6 +19,8 @@ The canonical names are in [`myagents/roles.json`](myagents/roles.json). Update 
 | `repo-scout` | `research` | Repository mapping moves to research |
 | `research` | `research` | Retains documentation and primary-source research |
 | `analyst`, `vision`, `vision-second-opinion`, `workflow`, `git-manager` | Same names | Distinct scopes retained |
+
+Replace any saved `planner-hard` dispatch target with `planner`. On upgrade, OpenCode deployment backs up and retires `planner-hard.md` if it is in the managed roster. Codex deployment does the same for a managed `planner-hard.toml`. Both preserve personal files with those names. Review any personal copies separately.
 
 Model IDs are not copied into documentation. Read `profiles/work.json` or `profiles/home.json`, including `translator.model`. Doctor validates coverage and optionally checks catalog presence; it does not print per-role effective assignments or prove inference works.
 

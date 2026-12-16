@@ -49,8 +49,7 @@ The roster is defined in [`myagents/roles.json`](myagents/roles.json); deploymen
 | Role | Purpose |
 |---|---|
 | `orchestrator` | Triage, dispatch, coordination and integration |
-| `planner` | Technical plans for complex changes |
-| `planner-hard` | High-risk, cross-system planning |
+| `planner` | One read-only planner for requested plans, complex changes and cross-system architecture |
 | `builder-simple` | Small isolated code, test and documentation changes |
 | `builder-medium` | Ordinary multi-file implementation and refactoring |
 | `builder-worker` | OpenCode primary entry point for a local worker; reuses the medium Builder mapping |
@@ -92,7 +91,7 @@ Selection precedence: `--profile work|home` > `AGENT_STACK_PROFILE` > `<config>/
 
 Use [OpenCode's ChatGPT sign-in](https://opencode.ai/docs/providers/#chatgpt) via `/connect` → OpenAI → Sign in with ChatGPT. Check `/models` for the IDs and effort variants in [home.json](profiles/home.json) before updating. In Codex, sign in with ChatGPT and check [the CLI model picker](https://learn.chatgpt.com/docs/models) with `/model`. The installer preserves your Codex lead model and login. The profile sets the OpenCode lead and the specialists in both clients.
 
-The home Orchestrator shares its model and high reasoning effort with the hard planner, hard builder and alternate reviewer. Routine planning and implementation use a lighter model. Translation, routine Git work and small fixes keep lighter assignments. The `profile.review` check in Doctor lists the first configured reviewer on a different base model for each Builder. Confirm the actual models in the session, especially when specialists inherit the lead model.
+The home Orchestrator shares its model and high reasoning effort with the planner, hard builder and alternate reviewer. Routine implementation, translation and Git work use lighter models. The `profile.review` check in Doctor lists the first configured reviewer on a different base model for each Builder. Confirm the actual models in the session, especially when specialists inherit the lead model.
 
 After installing, run `node bin/doctor.mjs --profile home --with-model` for the OpenCode catalog. This checks base IDs only. It cannot confirm your plan, effort support or remaining quota. If a model is unavailable, keep the previous setup or restore it using [MIGRATION.md](MIGRATION.md). Stop affected calls at quota exhaustion. Never switch to API-key billing or another provider without explicit approval.
 

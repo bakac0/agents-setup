@@ -7,9 +7,6 @@
       "model": "openai/gpt-6.3-astra#high"
     },
     "planner": {
-      "model": "openai/gpt-6.2-sol#medium"
-    },
-    "planner-hard": {
       "model": "openai/gpt-6.3-astra#high"
     },
     "builder-simple": {

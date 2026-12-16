@@ -69,11 +69,6 @@
       },
       {
         "action": "subagent",
-        "resource": "planner-hard",
-        "effect": "allow"
-      },
-      {
-        "action": "subagent",
         "resource": "builder-simple",
         "effect": "allow"
       },
@@ -1223,15 +1218,7 @@
     },
     {
       "name": "planner",
-      "description": "Read-only technical planner for complex changes; returns READY / NEEDS_INFO / BLOCKED to Orchestrator.",
-      "mode": "subagent",
-      "steps": 24,
-      "permissions": "planner",
-      "body": "planner.md"
-    },
-    {
-      "name": "planner-hard",
-      "description": "High-risk cross-system technical planner; returns READY / NEEDS_INFO / BLOCKED to Orchestrator.",
+      "description": "Read-only planner for requested plans, complex changes and high-risk architecture. Returns READY / NEEDS_INFO / BLOCKED to Orchestrator.",
       "mode": "subagent",
       "permissions": "planner",
       "body": "planner.md"

@@ -38,7 +38,7 @@ for (const [profile, prefix] of [['work', 'litellm/'], ['home', 'openai/']]) {
       assert.equal(fs.readFileSync(path.join(translator, 'lib.mjs'), 'utf8'), fs.readFileSync(path.join(root, 'plugins/translate-to-english/lib.mjs'), 'utf8'));
       const agentsDir = path.join(config, 'agents');
       const names = fs.readdirSync(agentsDir).filter(name => name.endsWith('.md'));
-      assert.equal(names.length, 15);
+      assert.equal(names.length, 14);
       assert.deepEqual(managedAgents(config), [...names].sort());
       for (const name of names) {
         const text = fs.readFileSync(path.join(agentsDir, name), 'utf8');
@@ -198,7 +198,7 @@ test('--prune-legacy moves exactly the retired agents to the run backup', () => 
     }
     assert.equal(fs.readFileSync(path.join(agentsDir, 'personal.md'), 'utf8'), contents['personal.md']);
     assert.equal(managedAgents(config).includes('personal.md'), false);
-    assert.equal(managedAgents(config).length, 15);
+    assert.equal(managedAgents(config).length, 14);
   } finally {
     fs.rmSync(config, {recursive: true, force: true});
   }
@@ -490,7 +490,7 @@ test('a symlinked agents directory confines resolved writes to its link target',
     assert.equal(result.status, 0, result.stderr);
     assert.equal(fs.lstatSync(link).isSymbolicLink(), true);
     const names = managedAgents(config);
-    assert.equal(names.length, 15);
+    assert.equal(names.length, 14);
     assert.deepEqual(fs.readdirSync(outside).sort(), [...names].sort());
     for (const name of names) assert.equal(fs.lstatSync(path.join(outside, name)).isFile(), true, name);
     assert.equal(fs.existsSync(path.join(config, 'victim.md')), false);
@@ -572,7 +572,7 @@ test('uses an alternate generated source and prunes only previously managed agen
     assert.equal(fs.readFileSync(path.join(agentsDir, 'personal.md'), 'utf8'), 'user');
     assert.match(fs.readFileSync(path.join(agentsDir, 'analyst.md'), 'utf8'), /Alternate generated analyst/);
     assert.equal(managedAgents(config).includes('ghost.md'), false);
-    assert.equal(managedAgents(config).length, 15);
+    assert.equal(managedAgents(config).length, 14);
     const backups = path.join(config, 'stack-backups');
     const stamp = fs.readdirSync(backups)[0];
     assert.equal(fs.readFileSync(path.join(backups, stamp, 'agents', 'ghost.md'), 'utf8'), 'managed stale');
@@ -796,5 +796,32 @@ test('missing profile files and agent model mappings fail before deployment', ()
     assert.equal(fs.existsSync(config), false);
   } finally {
     fs.rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('upgrading to one planner backs up only a managed planner-hard file', t => {
+  for (const owned of [true, false]) {
+    const config = mk();
+    t.after(() => fs.rmSync(config, {recursive: true, force: true}));
+    const agents = path.join(config, 'agents');
+    fs.mkdirSync(agents);
+    const old = path.join(agents, 'planner-hard.md');
+    fs.writeFileSync(old, 'previous planner');
+    fs.writeFileSync(path.join(config, 'stack-state.json'), JSON.stringify({
+      schemaVersion: 1, managedAgents: owned ? ['planner-hard.md'] : [], plugins: {},
+    }));
+    const args = ['--profile', 'home', '--adopt', '--prune-legacy'];
+    const before = snapshot(config);
+    const preview = run(config, [...args, '--dry-run']);
+    assert.equal(preview.status, 0, preview.stderr);
+    assert.deepEqual(snapshot(config), before);
+    const result = run(config, args);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(managedAgents(config).filter(name => name.startsWith('planner')), ['planner.md']);
+    assert.equal(fs.existsSync(old), !owned);
+    const backups = path.join(config, 'stack-backups');
+    const saved = path.join(backups, fs.readdirSync(backups)[0], 'agents', 'planner-hard.md');
+    assert.equal(fs.existsSync(saved), owned);
+    assert.equal(fs.readFileSync(owned ? saved : old, 'utf8'), 'previous planner');
   }
 });
