@@ -1,8 +1,8 @@
 // Base models whose identities are explicitly known from the profiles.
 const knownBaseModels = new Set([
-  'claude-opus-5-5', 'deepseek-v4.1-flash-1017', 'gemini-3.8-flash',
+  'claude-opus-5-5', 'deepseek-v4.1-flash', 'gemini-4-argon',
   'gpt-6-luna', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.2-sol',
-  'kimi-k3.1-pro', 'minimax-m3.1-flash',
+  'kimi-k3.1-pro', 'minimax-m3.1-flash', 'qwen4-max',
 ]);
 
 export function normalizeModelIdentity(model) {

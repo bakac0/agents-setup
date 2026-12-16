@@ -61,14 +61,14 @@ test('roster preserves every surviving step budget and model ID', () => {
   };
   const expectedModels = {
     work: {
-      orchestrator: 'litellm/deepseek-v4.1-flash-1017', planner: 'litellm/claude-opus-5-5',
-      'planner-hard': 'litellm/gpt-6.1-sol', 'builder-simple': 'litellm/deepseek-v4.1-flash-1017',
-      'builder-medium': 'litellm/gpt-6.1-sol', 'builder-hard': 'litellm/kimi-k3.1-pro',
-      'builder-worker': 'litellm/gpt-6.1-sol',
-      reviewer: 'litellm/kimi-k3.1-pro', 'reviewer-independent': 'litellm/gpt-6.1-sol',
-      research: 'litellm/deepseek-v4.1-flash-1017', analyst: 'litellm/deepseek-v4.1-flash-1017',
-      vision: 'litellm/gpt-6-luna', 'vision-second-opinion': 'litellm/gemini-3.8-flash',
-      workflow: 'litellm/minimax-m3.1-flash', 'git-manager': 'litellm/gpt-6-luna',
+      orchestrator: 'litellm/deepseek-v4.1-flash', planner: 'litellm/claude-opus-5-5',
+      'planner-hard': 'litellm/claude-opus-5-5', 'builder-simple': 'litellm/deepseek-v4.1-flash',
+      'builder-medium': 'litellm/qwen4-max', 'builder-hard': 'litellm/kimi-k3.1-pro',
+      'builder-worker': 'litellm/qwen4-max',
+      reviewer: 'litellm/kimi-k3.1-pro', 'reviewer-independent': 'litellm/qwen4-max',
+      research: 'litellm/deepseek-v4.1-flash', analyst: 'litellm/qwen4-max',
+      vision: 'litellm/gpt-6-luna', 'vision-second-opinion': 'litellm/gemini-4-argon',
+      workflow: 'litellm/deepseek-v4.1-flash', 'git-manager': 'litellm/deepseek-v4.1-flash',
     },
     home: {
       orchestrator: 'openai/gpt-6-luna#medium', planner: 'openai/gpt-6.2-sol#medium',
