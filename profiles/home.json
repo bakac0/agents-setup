@@ -21,6 +21,9 @@
     "builder-hard": {
       "model": "openai/gpt-6.2-sol#high"
     },
+    "builder-worker": {
+      "model": "openai/gpt-6.2-sol#medium"
+    },
     "reviewer": {
       "model": "openai/gpt-6.2-sol#high"
     },

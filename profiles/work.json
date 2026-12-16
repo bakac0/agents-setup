@@ -4,46 +4,49 @@
   "translator": {"model": "litellm/gpt-6-luna"},
   "agents": {
     "orchestrator": {
-      "model": "litellm/deepseek-v4.1-flash-1017"
+      "model": "litellm/deepseek-v4.1-flash"
     },
     "planner": {
       "model": "litellm/claude-opus-5-5"
     },
     "planner-hard": {
-      "model": "litellm/gpt-6.1-sol"
+      "model": "litellm/claude-opus-5-5"
     },
     "builder-simple": {
-      "model": "litellm/deepseek-v4.1-flash-1017"
+      "model": "litellm/deepseek-v4.1-flash"
     },
     "builder-medium": {
-      "model": "litellm/gpt-6.1-sol"
+      "model": "litellm/qwen4-max"
     },
     "builder-hard": {
-      "model": "litellm/kimi-k3.1-pro"
+      "model": "litellm/claude-opus-5-5"
+    },
+    "builder-worker": {
+      "model": "litellm/qwen4-max"
     },
     "reviewer": {
       "model": "litellm/kimi-k3.1-pro"
     },
     "reviewer-independent": {
-      "model": "litellm/gpt-6.1-sol"
+      "model": "litellm/kimi-k3.1-pro"
     },
     "analyst": {
-      "model": "litellm/deepseek-v4.1-flash-1017"
+      "model": "litellm/qwen4-max"
     },
     "research": {
-      "model": "litellm/deepseek-v4.1-flash-1017"
+      "model": "litellm/deepseek-v4.1-flash"
     },
     "vision": {
       "model": "litellm/gpt-6-luna"
     },
     "vision-second-opinion": {
-      "model": "litellm/gemini-3.8-flash"
+      "model": "litellm/gemini-4-argon"
     },
     "workflow": {
-      "model": "litellm/minimax-m3.1-flash"
+      "model": "litellm/deepseek-v4.1-flash"
     },
     "git-manager": {
-      "model": "litellm/gpt-6-luna"
+      "model": "litellm/deepseek-v4.1-flash"
     }
   }
 }

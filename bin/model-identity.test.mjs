@@ -7,6 +7,9 @@ test('alias-and-variant-identity compares normalized base models and ignores rea
   assert.equal(compareModelIdentity('moonshotai/kimi-k3.1-pro#high', 'litellm/kimi-k3.1-pro'), 'same');
   assert.equal(compareModelIdentity('openai/gpt-6.2-sol#high', 'openai/gpt-6.2-astra#high'), 'different');
   assert.equal(compareModelIdentity('openai/gpt-6.2-sol#high', 'openai/gpt-6.1-sol#high'), 'different');
+  assert.equal(compareModelIdentity('litellm/deepseek-v4.1-flash#high', 'litellm/deepseek-v4.1-flash'), 'same');
+  assert.equal(compareModelIdentity('litellm/qwen4-max', 'litellm/kimi-k3.1-pro'), 'different');
+  assert.equal(compareModelIdentity('litellm/gemini-4-argon', 'litellm/gemini-4-argon'), 'same');
 });
 
 test('alias-and-variant-identity reports an opaque gateway model as unverified', () => {
