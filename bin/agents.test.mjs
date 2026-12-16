@@ -65,7 +65,7 @@ test('roster preserves every surviving step budget and model ID', () => {
       'planner-hard': 'litellm/claude-opus-5-5', 'builder-simple': 'litellm/deepseek-v4.1-flash',
       'builder-medium': 'litellm/qwen4-max', 'builder-hard': 'litellm/kimi-k3.1-pro',
       'builder-worker': 'litellm/qwen4-max',
-      reviewer: 'litellm/kimi-k3.1-pro', 'reviewer-independent': 'litellm/qwen4-max',
+      reviewer: 'litellm/kimi-k3.1-pro', 'reviewer-independent': 'litellm/kimi-k3.1-pro',
       research: 'litellm/deepseek-v4.1-flash', analyst: 'litellm/qwen4-max',
       vision: 'litellm/gpt-6-luna', 'vision-second-opinion': 'litellm/gemini-4-argon',
       workflow: 'litellm/deepseek-v4.1-flash', 'git-manager': 'litellm/deepseek-v4.1-flash',

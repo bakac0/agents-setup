@@ -28,7 +28,7 @@
       "model": "litellm/kimi-k3.1-pro"
     },
     "reviewer-independent": {
-      "model": "litellm/qwen4-max"
+      "model": "litellm/kimi-k3.1-pro"
     },
     "analyst": {
       "model": "litellm/qwen4-max"
