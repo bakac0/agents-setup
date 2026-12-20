@@ -13,3 +13,11 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: node --test
+      - name: Validate plugin with Orca 1.4.316
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '24'
+        run: |
+          cli="$RUNNER_TEMP/orca-runtime"
+          curl -fsSL --retry 3 https://github.com/stablyai/orca/releases/download/v1.4.316/orca-runtime-linux-x64 -o "$cli"
+          echo "9bcc6932a079265507c54f4f11de4eb3453484bab7323292504740da65e3c199  $cli" | sha256sum --check
+          chmod +x "$cli"
+          "$cli" plugin validate .

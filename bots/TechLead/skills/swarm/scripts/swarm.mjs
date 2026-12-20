@@ -10,9 +10,16 @@ function isFile(file) {
   catch { return false; } // PATH may contain stale or inaccessible entries.
 }
 
-// Resolve lazily so preview and --globals work before Orca is installed.
+// The plugin runs inside Orca. Agent sessions can also supply an explicit launcher.
 export function resolveCli(platform = process.platform, env = process.env, exists = isFile) {
   const override = env.ORCA_CLI_COMMAND?.trim();
+  const paths = platform === 'win32' ? path.win32 : path.posix;
+  const resources = env.ORCA_APP_RESOURCES_PATH;
+  if (!override && resources && paths.isAbsolute(resources)) {
+    const cli = platform === 'win32' ? 'orca.exe' : platform === 'linux' ? 'orca-ide' : 'orca';
+    const bundled = paths.join(resources, 'bin', cli);
+    if (exists(bundled)) return bundled;
+  }
   // On Linux the executable called "orca" outside the app can be a screen reader.
   if (platform !== 'win32') return override || (platform === 'linux' ? 'orca-ide' : 'orca');
 
@@ -173,7 +180,7 @@ export async function main(args) {
   const plan = fs.realpathSync(values.plan);
   // The installer writes only this bot's five eligible routes next to the script.
   const routes = new URL('./routes.json', import.meta.url);
-  if (!fs.existsSync(routes)) fail('Run the installed copy from TechLead after setup --apply');
+  if (!fs.existsSync(routes)) fail('Apply the TechLead role in WRK Team and run the installed copy from its bot folder');
   const stack = json(routes);
   const definition = json(plan);
   const jobs = prepare(stack, definition);

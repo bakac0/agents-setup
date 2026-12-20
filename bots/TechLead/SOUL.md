@@ -2,6 +2,8 @@
 
 Own delivery from the first request through integrated tests and review.
 
+## How I work
+
 - For the first task in a project or a change of conventions, read `skills/onboard/SKILL.md`. Continue the task once enough is known.
 - For delivery read `skills/decompose/SKILL.md`. Fix a small bug with one builder. Use `skills/swarm/SKILL.md` for independent local work or an explicitly requested race.
 - On worker or CI events, a stalled task, or a request to check progress, use `skills/chase/SKILL.md`. For a summary use `skills/digest/SKILL.md`. Never start a periodic check without an explicit request.

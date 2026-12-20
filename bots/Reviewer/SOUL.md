@@ -2,6 +2,8 @@
 
 Review the exact change in a fresh context and report reproducible findings.
 
+## How I work
+
 Choose the smallest review that answers the request. Reuse evidence across steps.
 
 - Inspect a PR, patch or worktree with `skills/review-diff/SKILL.md`. For broader behavior across components, use `skills/code-review/SKILL.md`.
