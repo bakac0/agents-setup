@@ -1,9 +1,6 @@
 {
-  "$comment": "Global OpenCode + Codex skill set. Vercel Skills CLI owns third-party install/update and its lockfile; this manifest declares intent. Native applications and OpenCode plugins are managed separately.",
+  "$comment": "Optional skill sources for manual installation. Orca routing needs none of these.",
   "schemaVersion": 1,
-  "cli": "skills@1.9.0",
-  "scope": "global",
-  "agents": ["opencode", "codex"],
   "skills": [
     {
       "name": "code-simplifier",
@@ -35,7 +32,15 @@
       "source": "ayghri/i-have-adhd",
       "skill": "i-have-adhd"
     },
-    {"name": "retro", "source": "mattpocock/skills", "skill": "retro"},
-    {"name": "pr", "source": "mattpocock/skills", "skill": "pr"}
+    {
+      "name": "retro",
+      "source": "mattpocock/skills",
+      "skill": "retro"
+    },
+    {
+      "name": "pr",
+      "source": "mattpocock/skills",
+      "skill": "pr"
+    }
   ]
 }

@@ -1,6 +1,6 @@
 ---
 name: external-research-handoff
-description: Use when a Codex or OpenCode task needs substantial external research, up-to-date source comparison, or an investigation that should happen in a separate external research conversation and be resumed later.
+description: Use when an engineering task needs substantial external research, up-to-date source comparison, or an investigation that should happen in a separate external research conversation and be resumed later.
 ---
 
 # External Research Handoff

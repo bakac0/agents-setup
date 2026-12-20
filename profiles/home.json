@@ -1,49 +1,18 @@
 {
-  "schemaVersion": 1,
   "profile": "home",
-  "translator": {"model": "openai/gpt-6-luna"},
-  "agents": {
-    "orchestrator": {
-      "model": "openai/gpt-6.3-astra#high"
-    },
-    "planner": {
-      "model": "openai/gpt-6.3-astra#high"
-    },
-    "builder-simple": {
-      "model": "openai/gpt-6.1-terra#low"
-    },
-    "builder-medium": {
-      "model": "openai/gpt-6.2-sol#medium"
-    },
-    "builder-hard": {
-      "model": "openai/gpt-6.3-astra#high"
-    },
-    "builder-worker": {
-      "model": "openai/gpt-6.2-sol#medium"
-    },
-    "reviewer": {
-      "model": "openai/gpt-6.2-sol#high"
-    },
-    "reviewer-independent": {
-      "model": "openai/gpt-6.3-astra#high"
-    },
-    "analyst": {
-      "model": "openai/gpt-6.2-sol#medium"
-    },
-    "research": {
-      "model": "openai/gpt-6.2-sol#medium"
-    },
-    "vision": {
-      "model": "openai/gpt-6.1-terra#medium"
-    },
-    "vision-second-opinion": {
-      "model": "openai/gpt-6.2-sol#high"
-    },
-    "workflow": {
-      "model": "openai/gpt-6.1-terra#low"
-    },
-    "git-manager": {
-      "model": "openai/gpt-6-luna#medium"
-    }
+  "roles": {
+    "orchestrator": {"agent": "codex", "model": "gpt-6.3-astra", "effort": "high"},
+    "planner": {"agent": "codex", "model": "gpt-6.3-astra", "effort": "high"},
+    "builder-simple": {"agent": "codex", "model": "gpt-6.1-terra", "effort": "low"},
+    "builder-medium": {"agent": "codex", "model": "gpt-6.2-sol", "effort": "medium"},
+    "builder-hard": {"agent": "codex", "model": "gpt-6.3-astra", "effort": "high"},
+    "reviewer": {"agent": "codex", "model": "gpt-6.2-sol", "effort": "high"},
+    "reviewer-independent": {"agent": "codex", "model": "gpt-6.3-astra", "effort": "high"},
+    "analyst": {"agent": "codex", "model": "gpt-6.2-sol", "effort": "medium"},
+    "research": {"agent": "codex", "model": "gpt-6.2-sol", "effort": "medium"},
+    "vision": {"agent": "codex", "model": "gpt-6.1-terra", "effort": "medium"},
+    "vision-second-opinion": {"agent": "codex", "model": "gpt-6.2-sol", "effort": "high"},
+    "workflow": {"agent": "codex", "model": "gpt-6.1-terra", "effort": "low"},
+    "git-manager": {"agent": "codex", "model": "gpt-6-luna", "effort": "medium"}
   }
 }

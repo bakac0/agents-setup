@@ -49,4 +49,4 @@ Do not turn every brief task into a formal plan or require approval of an outlin
 - Durable design decisions and documentation meant for humans belong in the project's `docs/`.
 - When no project repository exists, use the user's requested output path; do not create note or scratch directories in an unrelated directory.
 
-Reference inspiration: Cursor pstack `technical-writing` (MIT, Lauren Tan, 2026). This version is intentionally shorter and tailored to OpenCode/Codex.
+Reference inspiration: Cursor pstack `technical-writing` (MIT, Lauren Tan, 2026). This shorter version supports the shared engineering workflow.

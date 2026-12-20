@@ -1,8 +1,9 @@
-skills
-.serena
+node_modules/
+.orca-local/
+*.local.json
+.env
+.env.*
+.serena/
 .playwright-cli/
 playwright-report/
 test-results/
-node_modules/
-
-.skill-lock.json
