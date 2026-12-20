@@ -627,7 +627,10 @@ test('setup and installed Swarm use a launcher in a path with spaces outside PAT
   ].join('\n'));
   const file = path.join(f.home, 'plan with spaces.json');
   fs.writeFileSync(file, JSON.stringify(plan()));
-  const args = [localFile(f, 'TechLead', 'skills/swarm/scripts/swarm.mjs'), '--plan', file, '--start'];
+  // macOS temporary folders are commonly reached through a symlink.
+  const link = path.join(f.home, 'linked bot');
+  fs.symlinkSync(path.dirname(f.files.TechLead), link, 'junction');
+  const args = [path.join(link, 'skills/swarm/scripts/swarm.mjs'), '--plan', file, '--start'];
   if (process.platform === 'win32') {
     const missing = path.join(f.home, 'missing.exe');
     env.ORCA_CLI_COMMAND = missing;

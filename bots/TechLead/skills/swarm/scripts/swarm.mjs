@@ -186,6 +186,7 @@ export async function main(args) {
   if (results.some(r => r.check === 'reconcile')) fail('Check worker-list and each receipt. Never replay the whole wave.');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Node resolves linked entry points before loading the module. Keep a fallback for older Node.
+if (import.meta.main ?? (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)) {
   main(process.argv.slice(2)).catch(error => { console.error(error.message); process.exitCode = 1; });
 }
