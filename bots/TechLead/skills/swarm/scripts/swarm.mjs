@@ -5,9 +5,48 @@ import {execFile} from 'node:child_process';
 import {parseArgs, promisify} from 'node:util';
 import {pathToFileURL} from 'node:url';
 
-// On Linux the executable called "orca" outside the app can be a screen reader.
-export const cli = process.env.ORCA_CLI_COMMAND ||
-  ({linux: 'orca-ide', win32: 'orca.exe'}[process.platform] ?? 'orca');
+function isFile(file) {
+  try { return fs.statSync(file).isFile(); }
+  catch { return false; } // PATH may contain stale or inaccessible entries.
+}
+
+// Resolve lazily so preview and --globals work before Orca is installed.
+export function resolveCli(platform = process.platform, env = process.env, exists = isFile) {
+  const override = env.ORCA_CLI_COMMAND?.trim();
+  // On Linux the executable called "orca" outside the app can be a screen reader.
+  if (platform !== 'win32') return override || (platform === 'linux' ? 'orca-ide' : 'orca');
+
+  const {join, dirname, isAbsolute} = path.win32;
+  const native = file => {
+    if (!exists(file)) return;
+    if (path.win32.basename(file).toLowerCase() !== 'orca.exe') return file;
+    // The desktop executable has the same name as the CLI on Windows.
+    const bundled = join(dirname(file), 'resources', 'bin', 'orca.exe');
+    if (exists(bundled)) return bundled;
+    if (!exists(join(dirname(file), 'resources', 'app.asar'))) return file;
+  };
+  if (override && !/^orca(?:\.(?:exe|cmd))?$/i.test(override)) {
+    if (!/[\\/]/.test(override)) return override;
+    const file = native(override.replace(/([\\/])orca\.cmd$/i, '$1orca.exe'));
+    if (file) return file;
+    throw Error('Check ORCA_CLI_COMMAND. Point it to the installed resources\\bin\\orca.exe.');
+  }
+
+  const dirs = (env.PATH ?? env.Path ?? '').split(';').map(d => d.trim().replace(/^"(.*)"$/, '$1'));
+  for (const dir of dirs.filter(isAbsolute)) {
+    const file = native(join(dir, 'orca.exe'));
+    if (file) return file;
+  }
+  const local = env.LOCALAPPDATA && join(env.LOCALAPPDATA, 'Programs');
+  for (const dir of [local, env.ProgramFiles]) {
+    if (!dir || !isAbsolute(dir)) continue;
+    const file = join(dir, 'Orca', 'resources', 'bin', 'orca.exe');
+    if (exists(file)) return file;
+  }
+  throw Error('Orca CLI not found. In Settings → General → Command line enable "orca in other terminals", ' +
+    'then reopen PowerShell or set ORCA_CLI_COMMAND to the full path of resources\\bin\\orca.exe.');
+}
+
 export const builders = ['builder-simple', 'builder-medium', 'builder-hard'];
 
 export function launchArgs({agent, model, effort}) {
@@ -87,7 +126,7 @@ export function prepare(stack, plan) {
 }
 
 // Claim this plan once. Keep raw Orca output for recovery, including on partial or ambiguous starts.
-export async function launch(jobs, folder, exec = execute) {
+export async function launch(jobs, folder, cli, exec = execute) {
   const write = (file, data) => fs.writeFileSync(path.join(folder, file), data, {flag: 'wx', mode: 0o600});
   fs.mkdirSync(folder, {mode: 0o700});
   for (const job of jobs) write(job.name + '.md', job.spec);
@@ -142,7 +181,7 @@ export async function main(args) {
   if (!values.start) return console.log(JSON.stringify(jobs, null, 2));
   const folder = plan + '.receipts';
   if (fs.existsSync(folder)) fail('Plan already attempted. Inspect receipts and worker-list before any recovery.');
-  const results = await launch(jobs, folder);
+  const results = await launch(jobs, folder, resolveCli());
   console.log(JSON.stringify({folder, results}, null, 2));
   if (results.some(r => r.check === 'reconcile')) fail('Check worker-list and each receipt. Never replay the whole wave.');
 }
