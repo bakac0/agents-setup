@@ -6,7 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
 
-import {cli, launchArgs, profile, team} from './lib/team.mjs';
+import {resolveCli, launchArgs, profile, team} from './lib/team.mjs';
 import {planSync} from './lib/sync.mjs';
 
 const usage = `node setup.mjs home|work [--globals | --bots | --adopt NAME] [--apply]
@@ -102,7 +102,7 @@ function tools(name, opts, {home, exec, log}) {
 }
 
 function orca(args) {
-  const result = spawnSync(cli, [...args, '--environment', 'local', '--json'],
+  const result = spawnSync(resolveCli(), [...args, '--environment', 'local', '--json'],
     {encoding: 'utf8', timeout: 60000, maxBuffer: 8 * 1024 * 1024, windowsHide: true});
   if (result.error) throw result.error;
   const response = JSON.parse(result.stdout || '{}');
@@ -185,7 +185,7 @@ export function main(args, {home = os.homedir(), exec = run, call = orca, log = 
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main ?? (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)) {
   try { main(process.argv.slice(2)); }
   catch (error) { console.error(error.message); process.exitCode = 1; }
 }

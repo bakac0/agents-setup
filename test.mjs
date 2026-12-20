@@ -8,7 +8,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {main} from './setup.mjs';
 import {profile, team} from './lib/team.mjs';
-import {prepare, launch} from './bots/TechLead/skills/swarm/scripts/swarm.mjs';
+import {prepare, launch, resolveCli} from './bots/TechLead/skills/swarm/scripts/swarm.mjs';
 
 const home = profile('home', {});
 const work = profile('work', {});
@@ -380,7 +380,7 @@ test('starts overlap, incomplete launches retain individual receipts, duplicate 
     if (i === 3) return {stdout: '{"ok":', stderr: ''};
     return {stdout: '{"ok":true,"result":{"dispatchId":"d1","taskId":"t1","state":"ready"}}', stderr: ''};
   };
-  const pending = launch(jobs, folder, exec);
+  const pending = launch(jobs, folder, 'mock-orca', exec);
   assert.equal(started.length, 3);
   assert.equal(new Set(started).size, 3);
   release();
@@ -390,7 +390,7 @@ test('starts overlap, incomplete launches retain individual receipts, duplicate 
   assert.equal(fs.readFileSync(path.join(folder, 'ui.err'), 'utf8'), 'Check receipt');
   assert.equal(fs.readFileSync(path.join(folder, 'ui.status'), 'utf8'), '1');
   assert.equal(fs.readFileSync(path.join(folder, 'baseline.out'), 'utf8'), '{"ok":');
-  await assert.rejects(launch(jobs, folder, exec), /EEXIST/);
+  await assert.rejects(launch(jobs, folder, 'mock-orca', exec), /EEXIST/);
   assert.equal(started.length, 3);
 });
 
@@ -400,7 +400,7 @@ test('exit code zero can mean a worker may already be live or a receipt is incom
     {dispatchId: 'd2', taskId: 't2', state: 'outcome_unknown', stage: 'turn_start_unobserved', next: 'wait'},
     {taskId: 't3', state: 'ready'},
   ];
-  const out = await launch(prepare(work, plan()), path.join(temp(t), 'receipts'), async () => ({
+  const out = await launch(prepare(work, plan()), path.join(temp(t), 'receipts'), 'mock-orca', async () => ({
     stdout: JSON.stringify({ok: true, result: cases.shift()}), stderr: '',
   }));
   assert.deepEqual(out.map(r => r.check), ['wait-no-resend', 'wait-no-resend', 'reconcile']);
@@ -558,4 +558,88 @@ test('installed Swarm previews the documented example using only the local profi
     assert.deepEqual(JSON.parse(result.stdout), prepare(config, example));
     assert.ok(!fs.existsSync(file + '.receipts'));
   }
+});
+
+test('Windows finds the native launcher by override, PATH or install folder, in that order', () => {
+  const local = 'C:\\Users\\Test User\\AppData\\Local';
+  const base = local + '\\Programs\\Orca';
+  const installed = base + '\\resources\\bin\\orca.exe';
+  const custom = 'D:\\Agent Tools\\bin\\orca.exe';
+  const path = 'D:\\Orca RC\\resources\\bin';
+  const files = [installed, custom, path + '\\orca.exe', base + '\\orca.exe'];
+  const resolve = env => resolveCli('win32', {LOCALAPPDATA: local, ...env}, file => files.includes(file));
+  assert.equal(resolve({}), installed);
+  assert.equal(resolve({Path: base}), installed);
+  assert.equal(resolve({PATH: ';"' + path + '";'}), path + '\\orca.exe');
+  assert.equal(resolve({PATH: path, ORCA_CLI_COMMAND: custom}), custom);
+  assert.equal(resolve({ORCA_CLI_COMMAND: 'orca'}), installed);
+  assert.equal(resolve({ORCA_CLI_COMMAND: custom.replace('.exe', '.cmd')}), custom);
+  assert.throws(() => resolve({ORCA_CLI_COMMAND: 'D:\\missing\\orca.exe'}), /ORCA_CLI_COMMAND/);
+  const system = 'C:\\Program Files';
+  const bundled = system + '\\Orca\\resources\\bin\\orca.exe';
+  assert.equal(resolveCli('win32', {ProgramFiles: system}, file => file === bundled), bundled);
+});
+
+test('missing Windows CLI gives recovery instructions and never uses an implicit working directory', () => {
+  const checked = [];
+  assert.throws(() => resolveCli('win32', {PATH: ';.;relative;C:\\empty'}, file => {
+    checked.push(file);
+    return false;
+  }), error => /Settings/.test(error.message) && /ORCA_CLI_COMMAND/.test(error.message));
+  assert.ok(checked.every(file => path.win32.isAbsolute(file)));
+  assert.equal(resolveCli('linux', {}), 'orca-ide');
+  assert.equal(resolveCli('darwin', {}), 'orca');
+  assert.equal(resolveCli('linux', {ORCA_CLI_COMMAND: '/a b/cli'}), '/a b/cli');
+});
+
+test('setup and installed Swarm use a launcher in a path with spaces outside PATH', t => {
+  const f = fixture(t);
+  f.add('TechLead');
+  main(['home', '--bots', '--apply'], f);
+  const bin = path.join(f.home, 'Programs', 'Orca', 'resources', 'bin');
+  fs.mkdirSync(bin, {recursive: true});
+  const exe = path.join(bin, 'orca.exe');
+  const env = {HOME: f.home, USERPROFILE: f.home, LOCALAPPDATA: f.home, PATH: ''};
+  if (process.platform === 'win32') {
+    // Let Windows exercise the default location without an override.
+    env.SystemRoot = process.env.SystemRoot;
+    fs.copyFileSync(process.execPath, exe);
+  } else {
+    env.ORCA_CLI_COMMAND = exe;
+    fs.symlinkSync(process.execPath, exe);
+  }
+
+  // Node stands in for Orca. It reads the first CLI argument as a script file.
+  fs.writeFileSync(path.join(f.home, 'bot'), [
+    "if (process.argv[2] !== 'list') process.exit(2);",
+    "console.log(JSON.stringify({ok:true,result:{bots:[]}}));",
+  ].join('\n'));
+  const setup = fileURLToPath(new URL('./setup.mjs', import.meta.url));
+  const run = args => spawnSync(process.execPath, args, {cwd: f.home, env, encoding: 'utf8', timeout: 30000});
+  const first = run([setup, 'home', '--bots', '--apply']);
+  assert.match(first.stderr, /Create the selected bots/);
+
+  fs.writeFileSync(path.join(f.home, 'orchestration'), [
+    "if (process.argv[2] !== 'worker-start') process.exit(2);",
+    "const spec = process.argv.at(-1);",
+    "if (!require('node:fs').existsSync(spec)) process.exit(3);",
+    "console.log(JSON.stringify({ok:true,result:{state:'ready',dispatchId:spec,taskId:spec}}));",
+  ].join('\n'));
+  const file = path.join(f.home, 'plan with spaces.json');
+  fs.writeFileSync(file, JSON.stringify(plan()));
+  // macOS temporary folders are commonly reached through a symlink.
+  const link = path.join(f.home, 'linked bot');
+  fs.symlinkSync(path.dirname(f.files.TechLead), link, 'junction');
+  const args = [path.join(link, 'skills/swarm/scripts/swarm.mjs'), '--plan', file, '--start'];
+  if (process.platform === 'win32') {
+    const missing = path.join(f.home, 'missing.exe');
+    env.ORCA_CLI_COMMAND = missing;
+    const failure = run(args);
+    assert.match(failure.stderr, /ORCA_CLI_COMMAND/);
+    assert.ok(!fs.existsSync(file + '.receipts'));
+    delete env.ORCA_CLI_COMMAND;
+  }
+  const swarm = run(args);
+  assert.equal(swarm.status, 0, swarm.stderr + swarm.stdout);
+  assert.deepEqual(JSON.parse(swarm.stdout).results.map(r => r.check), plan().lanes.map(() => 'inspect-receipt'));
 });

@@ -9,6 +9,19 @@
 3. В [Orca](https://orca.dev/docs/bots) создай локального `TechLead` через **Bots → + → New bot → Start from scratch**. Оставь описание пустым, выбери клиента и модель из предпросмотра. Отправь последние две строки вывода в личный чат TechLead. Он вызовет `--offer` для недостающих ботов. Нажми **Create bot** на нужных карточках. Для работы только с TechLead пропусти предложения.
 4. После первого ответа ботов выполни в обычном терминале `node setup.mjs home --apply`. Команда настроит общие инструменты выбранного клиента, назначит модели и установит `SOUL.md` и личные скиллы каждому существующему боту профиля. Открой новые чаты. В **Settings → Orchestration** выбери **Nested worker depth = 1**. Встроенные сабагенты клиента ограничиваются отдельно.
 
+### Если Windows сообщает `spawnSync orca.exe ENOENT`
+
+Открой [Settings → General → Command line](https://orca.dev/docs/cli/overview) в Orca, включи **orca in other terminals**, подтверди **Register** и открой новый PowerShell. Проверь `orca status --json`. Встроенный терминал может потребовать перезапуска самого редактора.
+
+Для стандартной установки скрипт ищет CLI в `PATH`, затем в `%LOCALAPPDATA%\Programs\Orca` и `%ProgramFiles%\Orca`. Для своего пути укажи полный путь к CLI в текущем PowerShell. Замени `D:\Apps\Orca` на каталог приложения.
+
+```powershell
+$env:ORCA_CLI_COMMAND = 'D:\Apps\Orca\resources\bin\orca.exe'
+& $env:ORCA_CLI_COMMAND status --json
+```
+
+После успешной проверки повтори `node setup.mjs home --apply` в этом окне. Если нужно сбросить свой путь, выполни `Remove-Item Env:ORCA_CLI_COMMAND`.
+
 ## Общие инструменты
 
 При обычном `--apply` установщик регистрирует два MCP в пользовательских настройках выбранного клиента. У Codex это `~/.codex/config.toml`, у Pi — `~/.pi/agent/mcp.json`. Один общий скилл виден обоим клиентам на этой машине. Существующие регистрации, включая отключённые, и локальные копии скилла сохраняются.
