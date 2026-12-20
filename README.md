@@ -1,34 +1,25 @@
-# Orca Bot team
+# Orca team for home and work
 
-Talk to **Lead** in Orca. A request for a result gets an Item, a decision about who does the work, and a reply in the original conversation. Open **Activity → Needs you** to handle your own decisions and action items. Use **Research** for evidence and **Ops** for services and Git when those conversations deserve separate memory.
+Talk to **TechLead** about delivery or **Product** about scope. A small fix gets one worker. Independent parts can run concurrently in isolated Orca worktrees. For a comparison you can ask for two competing solutions. One owner collects the evidence, arranges review and replies in the original conversation. Open **Needs you** for actions only you can take.
 
-[Setup and migration guide in Russian](docs/orca.md) · [Home](profiles/home.json) · [Work](profiles/work.json) · [Role contracts](myagents/roles.json)
+[Setup in Russian](docs/orca.md) · [Parallel work and pstack comparison](docs/swarm.md) · [Optional MCP and skills](docs/tools.md)
 
-## Quick start
+| Profile | Bots | Worker routing |
+|---|---|---|
+| [Home](profiles/home.json) | TechLead, Product, Research, Reviewer, Architect | Codex subscription with separate model and reasoning effort |
+| [Work](profiles/work.json) | Same five plus Ops | Pi with LiteLLM. DeepSeek by default, Qwen for harder work and Kimi for review |
 
-Use the same checkout on separate machines. Select one profile on each. Node 22.20+ runs the local tools without npm dependencies. The generated bot instructions use the Orca CLI directly. No extra orchestration service is required.
+## Start small
 
-| Command | Purpose |
-|---|---|
-| `node bin/orca.mjs preview --profile home` | Show Codex bot defaults and worker model/effort combinations |
-| `node bin/orca.mjs build --profile work --out work-kit` | Export a new kit with Pi/LiteLLM example, role flags and bot instructions |
-| `node bin/orca.mjs sync --profile home --bot Lead` | Preview one existing local bot's SOUL update |
-| `node bin/orca.mjs inbox` | Read outstanding human actions across all local bots without inference |
+Use Node 22.20+ or 24, Git, Orca Desktop with its CLI, and the signed-in client on that host. No npm dependencies, required third-party plugin, native subagents or external scheduler. Model availability and billing depend on the local setup.
 
-1. Register the CLI in Orca settings. Add the project in Orca and verify the harness, account and model IDs on that computer. At work configure Pi with your approved LiteLLM endpoint before starting a bot. The example contains placeholders and no key.
-2. In **Bots → + → New bot → Start from scratch**, create a local bot named `Lead`. Leave its initial purpose blank if using sync. Choose the agent, model and effort shown by preview. The printed `bot set` commands are optional alternatives for existing bots.
-3. In a separate terminal, preview sync and repeat with `--apply`. Alternatively paste the exported Lead/SOUL.md into that bot's Files → SOUL.md. Start a new conversation and check the actual model. Repeat for Research and Ops as needed.
-4. If migrating the previous managed Codex installation, preview `node bin/retire-codex.mjs`. The [guide](docs/orca.md) covers the old global dispatcher, manual edits, local routing overrides, budget controls, smoke tests and rollback.
+1. Choose one profile on this machine. Check `node bin/orca.mjs preview --profile home`. At work use `work` and configure the provider first. Export a portable kit with `node bin/orca.mjs build --profile work --out work-kit`.
+2. In Orca create a local bot named `TechLead` using the suggested agent and model. Leave its purpose blank. Create the remaining bots by exact name when needed. Set **Nested worker depth** to 1 in Orchestration settings. Limit native delegation separately in your client.
+3. Preview `node bin/orca.mjs sync --profile home --bot TechLead`. Repeat with `--apply`. Once all bots exist replace `--bot TechLead` with `--all`. Sync updates SOUL.md with backups. It does not create accounts, install dependencies, change models or run agents.
+4. Start a new chat. Use `node bin/orca.mjs inbox` for a local read-only list of personal decisions. Check `node bin/swarm.mjs --profile home --plan docs/swarm.example.json` for an offline preview of three assignments. TechLead handles actual launches inside Orca.
 
-## Why these boundaries
+The previous OpenCode installer and global dispatcher have been retired. Check [migration](docs/orca.md) before reusing a managed Codex installation. Existing agents, MCP registrations and skill folders on disk are preserved. Optional setup is selective via `node bin/tools.mjs --help`.
 
-- **Home** uses Codex on the existing subscription. A complex builder can request one bounded, read-only native investigation if it saves time. Subagents consume quota.
-- **Work** starts with DeepSeek via Pi and LiteLLM. Qwen handles planning and difficult implementation. Kimi supplies a second opinion for consequential changes. Dedicated vision models are reserved for image evidence. No automatic frontier escalation or nested workers.
-- **One owner** makes routine decisions. The owner can start supervised local workers or send a scoped brief to an existing Orca coordinator. In the latter case that coordinator alone dispatches.
-- **One inbox** collects human decisions and requests for action. A separate group view includes ongoing Items. Local CLI data and chat targets stay on the machine.
+## Verify
 
-## Scope
-
-This revision replaces the previous multi-client installer. It does not provision accounts, change billing, install MCP servers or third-party plugins, or delete existing client configurations. The optional skill sources in `skills.json` and `myskills/` can be installed separately. The Orca instructions are a policy for agents, not a runtime access control list. Enforce hard permissions and budgets at the harness and gateway.
-
-Run `npm test` and `npm run lint` locally. The fixtures check exports, review routing, overrides, backup behavior and inbox reads. Real sessions and billing require live verification on each host.
+Run `npm test` and `npm run lint`. The suite uses temporary files and simulated clients. Live provider access, costs, client permissions and end-to-end wake behavior must be checked on the actual machines. Instructions express expected behavior. Enforce access and spending limits in the clients and gateway.

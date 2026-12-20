@@ -1,18 +1,21 @@
 {
   "profile": "work",
+  "bots": {
+    "TechLead": {"agent": "pi", "model": "litellm/deepseek-v4.1-flash"},
+    "Product": {"agent": "pi", "model": "litellm/qwen4-max"},
+    "Research": {"agent": "pi", "model": "litellm/deepseek-v4.1-flash"},
+    "Reviewer": {"agent": "pi", "model": "litellm/kimi-k3.1-pro"},
+    "Architect": {"agent": "pi", "model": "litellm/qwen4-max"},
+    "Ops": {"agent": "pi", "model": "litellm/deepseek-v4.1-flash"}
+  },
   "roles": {
-    "orchestrator": {"agent": "pi", "model": "litellm/deepseek-v4.1-flash"},
-    "planner": {"agent": "pi", "model": "litellm/qwen4-max"},
     "builder-simple": {"agent": "pi", "model": "litellm/deepseek-v4.1-flash"},
     "builder-medium": {"agent": "pi", "model": "litellm/deepseek-v4.1-flash"},
     "builder-hard": {"agent": "pi", "model": "litellm/qwen4-max"},
-    "reviewer": {"agent": "pi", "model": "litellm/deepseek-v4.1-flash"},
-    "reviewer-independent": {"agent": "pi", "model": "litellm/kimi-k3.1-pro"},
-    "analyst": {"agent": "pi", "model": "litellm/deepseek-v4.1-flash"},
+    "tester": {"agent": "pi", "model": "litellm/deepseek-v4.1-flash"},
     "research": {"agent": "pi", "model": "litellm/deepseek-v4.1-flash"},
     "vision": {"agent": "pi", "model": "litellm/gpt-6-luna"},
-    "vision-second-opinion": {"agent": "pi", "model": "litellm/gemini-4-argon"},
-    "workflow": {"agent": "pi", "model": "litellm/deepseek-v4.1-flash"},
-    "git-manager": {"agent": "pi", "model": "litellm/deepseek-v4.1-flash"}
+    "reviewer": {"agent": "pi", "model": "litellm/kimi-k3.1-pro"},
+    "reviewer-independent": {"agent": "pi", "model": "litellm/qwen4-max"}
   }
 }

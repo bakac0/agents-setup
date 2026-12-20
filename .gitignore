@@ -7,3 +7,5 @@ node_modules/
 .playwright-cli/
 playwright-report/
 test-results/
+
+*.receipts/

@@ -1,6 +1,6 @@
 # agents-setup repository instructions
 
-The shared engineering instructions are maintained in `myagents/global.md` and deployed separately. This file contains only policy local to the agents-setup checkout.
+Orca bot instructions live in `myagents/orca/`. This file contains only policy local to the agents-setup checkout.
 
 ## Artifacts
 

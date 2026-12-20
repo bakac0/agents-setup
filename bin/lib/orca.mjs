@@ -5,15 +5,20 @@ import {compareModelIdentity} from './model-identity.mjs';
 const read = path => fs.readFileSync(fileURLToPath(new URL('../../' + path, import.meta.url)), 'utf8')
   .replaceAll('\r\n', '\n').trim();
 const readJson = path => JSON.parse(read(path));
-const evidence = ['research', 'analyst', 'vision', 'vision-second-opinion'];
-const operations = ['workflow', 'git-manager'];
+export const builders = ['builder-simple', 'builder-medium', 'builder-hard'];
 const teams = {
-  Lead: {primary: 'orchestrator', workers: ['planner', 'builder-simple', 'builder-medium',
-    'builder-hard', 'reviewer', 'reviewer-independent', ...evidence, ...operations]},
-  Research: {primary: 'research', workers: evidence},
-  Ops: {primary: 'workflow', workers: operations},
+  TechLead: [...builders, 'tester', 'research', 'vision'],
+  Product: [],
+  Research: ['research', 'vision'],
+  Reviewer: ['reviewer', 'reviewer-independent', 'tester'],
+  Architect: ['research'],
+  Ops: [],
 };
-export const botNames = Object.keys(teams);
+
+export function botNames(profile) {
+  if (!['home', 'work'].includes(profile)) throw Error('Select --profile home or --profile work');
+  return Object.keys(teams).filter(name => name !== 'Ops' || profile === 'work');
+}
 
 function fields(value, allowed, label) {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
@@ -47,7 +52,7 @@ export function launchArgs(route) {
 
 // A new agent never inherits another agent's model or effort implicitly.
 export function resolveRoutes(profile, overlay = {}) {
-  if (!['home', 'work'].includes(profile)) throw Error('Select --profile home or --profile work');
+  const roster = botNames(profile);
   const source = readJson('profiles/' + profile + '.json');
   const names = Object.keys(readJson('myagents/roles.json'));
   if (source.profile !== profile) throw Error('Invalid profile');
@@ -63,7 +68,8 @@ export function resolveRoutes(profile, overlay = {}) {
     }
   }
   fields(roles, names, 'worker overrides');
-  fields(bots, botNames, 'bot overrides');
+  fields(source.bots, roster, 'profile bots');
+  fields(bots, roster, 'bot overrides');
   const fallback = overlay.default === undefined ? null : checkLaunch(overlay.default, 'default');
   const routes = {};
   for (const name of names) {
@@ -72,9 +78,11 @@ export function resolveRoutes(profile, overlay = {}) {
     routes[name] = Object.hasOwn(roles, name) ? checkLaunch(roles[name], name) : fallback ?? original;
   }
   const launches = {};
-  for (const [name, team] of Object.entries(teams)) {
-    for (const role of [team.primary, ...team.workers]) if (!routes[role]) throw Error('Missing route ' + role);
-    launches[name] = Object.hasOwn(bots, name) ? checkLaunch(bots[name], name) : routes[team.primary];
+  for (const name of roster) {
+    if (!source.bots[name]?.model) throw Error('Missing profile bot ' + name);
+    for (const role of teams[name]) if (!routes[role]) throw Error('Missing route ' + role);
+    const original = checkLaunch(source.bots[name], name);
+    launches[name] = Object.hasOwn(bots, name) ? checkLaunch(bots[name], name) : fallback ?? original;
   }
   return {profile, routes, launches, targets};
 }
@@ -87,30 +95,41 @@ export function reviewerFor(routes, builder) {
     compareModelIdentity(base, routes[role].model) === 'different') ?? null;
 }
 
-export function renderSoul(stack, name) {
-  if (!botNames.includes(name)) throw Error('Unknown bot ' + name);
+export function renderTeam({profile, launches}) {
+  const groups = [
+    'Management — Product, TechLead',
+    'Architecture — TechLead, Architect, Research',
+    'Engineering — TechLead, Reviewer',
+    'Discovery — Product, Research',
+  ];
+  if (profile === 'work') groups.push('Release — TechLead, Reviewer, Ops');
+  return ['# Orca · ' + profile, '',
+    'Create local bots with these exact names and verify their models. Each folder contains one SOUL.md.', '',
+    ...Object.entries(launches).map(([name, route]) => '- ' + name + ' → `' + launchArgs(route).join(' ') + '`'),
+    '', 'Start with TechLead. Create one local team group in Orca, set Replies → Lead and choose TechLead.',
+    'For all open questions choose Filter items → Everywhere → Needs you only.',
+    'Set Settings → Orchestration → Nested worker depth to 1. Check native agent permissions separately.',
+    '', '## Optional group chats by topic', '', ...groups.map(g => '- ' + g), ''].join('\n');
+}
+
+export function renderSoul(stack, name, runner = '') {
+  if (!botNames(stack.profile).includes(name)) throw Error('Unknown bot ' + name);
   const descriptions = readJson('myagents/roles.json');
-  const probe = stack.routes.research;
-  const native = stack.profile === 'home' && name === 'Lead' && probe.agent === 'codex' && probe.model && probe.effort
-    ? 'Exception for a complex Codex builder only. If a large, independent, read-only investigation can run alongside implementation, ' +
-      'the brief may explicitly allow one native Codex subagent, model ' + probe.model + ', effort ' + probe.effort +
-      '. It cannot edit, delegate or make decisions. Require a compact result in the parent report. ' +
-      'Skip it if availability, model or billing is uncertain, a second Orca worker is already active, or there is a separate research or review assignment.'
-    : 'Do not allow nested harness subagents. Keep all delegated work in Orca.';
-  const workers = teams[name].workers.map(role =>
+  const workers = teams[name].map(role =>
     '- ' + role + ' → `' + launchArgs(stack.routes[role]).join(' ') + '`. ' + descriptions[role]);
-  const review = name === 'Lead' ? ['### Different-model candidates only when warranted', '',
-    ...['builder-simple', 'builder-medium', 'builder-hard'].map(builder =>
-      '- ' + builder + ' → ' + (reviewerFor(stack.routes, builder) || 'reviewer (independence unverified)')),
-    '', 'Apply the budget rules above first. Check the actual base models before claiming a different model. Effort changes, model aliases and separate sessions alone prove nothing.'].join('\n') : '';
+  const review = name === 'Reviewer' ? ['### Candidates for an additional check when warranted', '',
+    ...builders.map(builder => '- ' + builder + ' → ' + (reviewerFor(stack.routes, builder) || 'independence unverified')),
+    '', 'Check the observed base models. Aliases, separate sessions and different effort levels do not establish independence.'].join('\n') : '';
   const targets = Object.entries(stack.targets).map(([project, handle]) =>
     '- ' + project + ' → `' + handle + '`');
-  const routing = name === 'Lead' && targets.length ? ['## Existing orchestration chats', '',
-    'For the listed project, verify identity and scope, then send the brief to its designated coordinator. ' +
-    'Do not start competing workers or fall back silently if a target is stale. Collect a reply with task IDs and evidence.',
+  const routing = name === 'TechLead' && targets.length ? ['## Existing orchestration chats', '',
+    'These take precedence over local launch. Verify scope, send one brief to the assigned coordinator, ' +
+    'and collect dispatch IDs and evidence. Never silently launch locally if the target is stale.',
     ...targets].join('\n') : '';
-  return ['# ' + name, read('myagents/orca/' + name + '.md'),
-    read('myagents/orca/shared.md'), read('myagents/orca/' + stack.profile + '.md'), routing, '## Worker routes (' + stack.profile + ')',
-    'Pass the exact flags below for fresh workers. The role is part of the English brief, never an agent ID.',
-    workers.join('\n'), review, '## Native subagent policy', native].filter(Boolean).join('\n\n') + '\n';
+  return ['# ' + name, read('myagents/orca/' + name + '.md'), read('myagents/orca/shared.md'),
+    read('myagents/orca/' + stack.profile + '.md'), routing,
+    name === 'TechLead' && read('myagents/orca/swarm.md'), name === 'TechLead' && runner,
+    workers.length && read('myagents/orca/workers.md'),
+    workers.length && '## Direct worker routes (' + stack.profile + ')',
+    workers.join('\n'), review].filter(Boolean).join('\n\n') + '\n';
 }

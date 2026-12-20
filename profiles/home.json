@@ -1,18 +1,20 @@
 {
   "profile": "home",
+  "bots": {
+    "TechLead": {"agent": "codex", "model": "gpt-6.3-astra", "effort": "high"},
+    "Product": {"agent": "codex", "model": "gpt-6.3-astra", "effort": "high"},
+    "Research": {"agent": "codex", "model": "gpt-6.2-sol", "effort": "medium"},
+    "Reviewer": {"agent": "codex", "model": "gpt-6.2-sol", "effort": "high"},
+    "Architect": {"agent": "codex", "model": "gpt-6.3-astra", "effort": "high"}
+  },
   "roles": {
-    "orchestrator": {"agent": "codex", "model": "gpt-6.3-astra", "effort": "high"},
-    "planner": {"agent": "codex", "model": "gpt-6.3-astra", "effort": "high"},
     "builder-simple": {"agent": "codex", "model": "gpt-6.1-terra", "effort": "low"},
     "builder-medium": {"agent": "codex", "model": "gpt-6.2-sol", "effort": "medium"},
     "builder-hard": {"agent": "codex", "model": "gpt-6.3-astra", "effort": "high"},
+    "tester": {"agent": "codex", "model": "gpt-6.1-terra", "effort": "medium"},
+    "research": {"agent": "codex", "model": "gpt-6.1-terra", "effort": "medium"},
+    "vision": {"agent": "codex", "model": "gpt-6.2-sol", "effort": "medium"},
     "reviewer": {"agent": "codex", "model": "gpt-6.2-sol", "effort": "high"},
-    "reviewer-independent": {"agent": "codex", "model": "gpt-6.3-astra", "effort": "high"},
-    "analyst": {"agent": "codex", "model": "gpt-6.2-sol", "effort": "medium"},
-    "research": {"agent": "codex", "model": "gpt-6.2-sol", "effort": "medium"},
-    "vision": {"agent": "codex", "model": "gpt-6.1-terra", "effort": "medium"},
-    "vision-second-opinion": {"agent": "codex", "model": "gpt-6.2-sol", "effort": "high"},
-    "workflow": {"agent": "codex", "model": "gpt-6.1-terra", "effort": "low"},
-    "git-manager": {"agent": "codex", "model": "gpt-6-luna", "effort": "medium"}
+    "reviewer-independent": {"agent": "codex", "model": "gpt-6.3-astra", "effort": "high"}
   }
 }

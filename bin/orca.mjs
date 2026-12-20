@@ -4,16 +4,16 @@ import os from 'node:os';
 import path from 'node:path';
 import {parseArgs} from 'node:util';
 import {spawnSync} from 'node:child_process';
-import {pathToFileURL} from 'node:url';
-import {botNames, launchArgs, renderSoul, resolveRoutes} from './lib/orca.mjs';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {launchArgs, renderSoul, renderTeam, resolveRoutes} from './lib/orca.mjs';
 import {piExample} from './lib/orca-pi.mjs';
 import {syncSoul} from './lib/orca-sync.mjs';
 
 const usage = `node bin/orca.mjs <command> [options]
   preview --profile home|work [--routes FILE]         Show bot defaults and worker routes
   build   --profile home|work [--routes FILE] --out DIR   Export to a new folder
-  sync    --profile home|work [--routes FILE] --bot Lead|Research|Ops
-          [--bots-root DIR] [--adopt] [--apply]      Preview or update an existing local SOUL.md
+  sync    --profile home|work [--routes FILE] (--bot NAME | --all)
+          [--bots-root DIR] [--adopt] [--apply]      Preview or update existing local bots
   inbox   [--bot NAME] [--json]                      Read local Needs you items, including personal actions
 
 Sync does not create bots or change model settings. Use the launch commands from preview
@@ -76,11 +76,11 @@ export function inbox(call, name) {
   return [...rows.values()].sort((a, b) => b.number - a.number);
 }
 
-function launchCommand(name, launch) {
+function launchCommand(name, launch, platform) {
   const args = launchArgs(launch);
   if (!launch.model) args.push('--model', 'default');
   else if (!launch.effort) args.push('--effort', 'default');
-  return [cliName(), 'bot', 'set', '--environment', 'local', '--bot', name, ...args].join(' ');
+  return [cliName(platform), 'bot', 'set', '--environment', 'local', '--bot', name, ...args].join(' ');
 }
 
 const text = {type: 'string'};
@@ -89,7 +89,7 @@ const base = {profile: text, routes: text};
 const options = {
   preview: base,
   build: {...base, out: text},
-  sync: {...base, bot: text, 'bots-root': text, adopt: flag, apply: flag},
+  sync: {...base, bot: text, all: flag, 'bots-root': text, adopt: flag, apply: flag},
   inbox: {bot: text, json: flag},
 };
 
@@ -123,17 +123,18 @@ export function main(args, call = runOrca, print = console.log) {
     try { overlay = JSON.parse(source); } catch { throw Error('Invalid route file JSON'); }
   }
   const stack = resolveRoutes(opts.profile, overlay);
-  const setup = botNames.map(name => launchCommand(name, stack.launches[name]));
+  const names = Object.keys(stack.launches);
+  const setup = platform => names.map(name => launchCommand(name, stack.launches[name], platform));
   if (command === 'preview') {
     print('Local bot defaults for ' + stack.profile + ' (preview only, verify model availability):');
-    for (const line of setup) print(line);
-    for (const [project, handle] of Object.entries(stack.targets)) print('Lead → ' + project + '  ' + handle);
+    for (const line of setup()) print(line);
+    for (const [project, handle] of Object.entries(stack.targets)) print('TechLead → ' + project + '  ' + handle);
     for (const [name, route] of Object.entries(stack.routes)) print(name + '  ' + launchArgs(route).join(' '));
     return;
   }
   if (command === 'build') {
     if (!opts.out) throw Error('Choose a new directory with --out DIR');
-    const files = botNames.map(name => [name, renderSoul(stack, name)]);
+    const files = names.map(name => [name, renderSoul(stack, name)]);
     const dir = path.resolve(opts.out);
     if (dir.split(path.sep).some(part => part.toLowerCase() === 'bots') || fs.existsSync(dir)) {
       throw Error('Use a new export directory outside the Orca bots folder');
@@ -146,18 +147,38 @@ export function main(args, call = runOrca, print = console.log) {
     const example = piExample(stack);
     if (example) fs.writeFileSync(path.join(dir, 'pi-models.example.json'), JSON.stringify(example, null, 2) + '\n', {flag: 'wx'});
     fs.writeFileSync(path.join(dir, 'routes.json'), JSON.stringify(stack, null, 2) + '\n', {flag: 'wx'});
-    fs.writeFileSync(path.join(dir, 'launch.txt'), setup.join('\n') + '\n', {flag: 'wx'});
+    fs.writeFileSync(path.join(dir, 'TEAM.md'), renderTeam(stack), {flag: 'wx'});
+    for (const [file, platform] of Object.entries({'launch.txt': process.platform, 'launch-windows.txt': 'win32',
+      'launch-macos.txt': 'darwin', 'launch-linux.txt': 'linux'})) {
+      fs.writeFileSync(path.join(dir, file), setup(platform).join('\n') + '\n', {flag: 'wx'});
+    }
     print('Exported ' + stack.profile + ' to ' + dir + '. No live settings changed.');
     return;
   }
-  if (!botNames.includes(opts.bot)) throw Error('Select --bot ' + botNames.join('|'));
-  const [bot] = localBots(call, opts.bot);
-  const launch = stack.launches[opts.bot];
-  print('Check the actual bot model in Orca. Suggested default: ' + launchCommand(opts.bot, launch));
-  if (bot.agent !== launch.agent) throw Error('Bot agent differs. Match the launch setting or change the routing file.');
-  const result = syncSoul({botsRoot: opts['bots-root'] || path.join(os.homedir(), '.orca', 'bots'),
-    id: bot.id, name: bot.name, soul: renderSoul(stack, bot.name), apply: opts.apply, adopt: opts.adopt});
-  print(JSON.stringify(result, null, 2));
+  if (opts.all ? opts.bot || opts.adopt : !names.includes(opts.bot)) {
+    throw Error('Select --all or --bot ' + names.join('|') + '. Only --bot supports --adopt.');
+  }
+  const roster = localBots(call);
+  const runner = ['node', fileURLToPath(new URL('./swarm.mjs', import.meta.url)), '--profile', stack.profile];
+  if (opts.routes) runner.push('--routes', path.resolve(opts.routes));
+  const jobs = (opts.all ? names : [opts.bot]).map(name => {
+    const matches = roster.filter(bot => bot.name === name);
+    if (matches.length !== 1) throw Error('Expected exactly one local bot named ' + name);
+    const [bot] = matches;
+    const launch = stack.launches[name];
+    print('Check the actual bot model in Orca. Suggested default: ' + launchCommand(name, launch));
+    if (bot.agent !== launch.agent) throw Error('Bot agent differs. Match the launch setting or change the routing file.');
+    const soul = renderSoul(stack, name, 'Local swarm launcher argv (literal arguments, append --plan FILE)\n\n' +
+      JSON.stringify(runner));
+    const job = {botsRoot: opts['bots-root'] || path.join(os.homedir(), '.orca', 'bots'),
+      id: bot.id, name, soul, adopt: opts.adopt};
+    const result = syncSoul(job);
+    if (!opts.apply) print(JSON.stringify(result, null, 2));
+    return job;
+  });
+  // Check all files before the first write. Each update rechecks and saves a backup.
+  if (opts.apply) for (const job of jobs) print(JSON.stringify(syncSoul({...job, apply: true}), null, 2));
+
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

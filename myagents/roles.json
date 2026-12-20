@@ -1,15 +1,10 @@
 {
-  "orchestrator": "Coordinate accepted work, retain ownership of decisions and verify completion.",
-  "planner": "Read-only planner for requested plans, complex changes and high-risk architecture. Returns READY / NEEDS_INFO / BLOCKED to Orchestrator.",
-  "builder-simple": "Scoped one-file or otherwise isolated low-risk code fixes, tests and documentation.",
-  "builder-medium": "Normal multi-file implementation, APIs, refactors and compact reasoning-heavy engineering tasks.",
-  "builder-hard": "Long-horizon cross-module implementation, migrations and complex debugging within the authorized plan.",
-  "reviewer": "Thorough read-only evidence-based code review with model identity resolved from the active profile.",
-  "reviewer-independent": "Read-only alternate review. Verify the effective base model before claiming a cross-model check.",
-  "research": "Read-only repository, documentation and web research with compact source-linked evidence.",
-  "analyst": "Read-only extraction of requirements, decisions and backlog from Slack/Jira/Confluence with citations.",
-  "vision": "Read-only screenshot, diagram and UI analysis with visible evidence and uncertainty.",
-  "vision-second-opinion": "Second-opinion visual analysis for complex screenshots, diagrams, tables and unreadable details.",
-  "workflow": "Scoped repeated authorized SaaS operations; read-only by default with explicit mutation authorization.",
-  "git-manager": "Authorized local branches, exact staged scope, Conventional Commits, verify hash. No push."
+  "builder-simple": "One narrow fix, test or documentation change.",
+  "builder-medium": "Routine multi-file changes, APIs, refactors or integration.",
+  "builder-hard": "High-risk implementation, migrations or difficult debugging.",
+  "tester": "Run checks or reproduce a bug in isolation. No tracked changes. Report the exact commands, revision and failures.",
+  "research": "Read-only investigation of one question. Return evidence with paths or source links and dates.",
+  "vision": "Read-only screenshot, diagram or UI evidence. Report uncertainty.",
+  "reviewer": "Inspect the exact changes read-only and report reproducible findings.",
+  "reviewer-independent": "Alternate read-only assessment only when a different model matters."
 }
