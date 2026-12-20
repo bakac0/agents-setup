@@ -30,6 +30,10 @@ test('profiles isolate teams and expose only the assigned worker routes', () => 
       assert.ok(purpose.length < 200 && soul.startsWith('# ' + name + '\n\n' + purpose));
       assert.match(soul, /--status needs-you/);
       assert.match(soul, /No native subagents/);
+      assert.match(soul, /current_project\(project=<absolute root>\)/);
+      assert.match(soul, /Context7/);
+      assert.match(soul, /structural-search/);
+      assert.equal(soul.includes('skills/grill-me/SKILL.md'), name === 'Product');
       assert.equal(soul.includes('skills/swarm/SKILL.md'), name === 'TechLead');
       assert.equal(soul.includes('builder-medium'), name === 'TechLead');
       if (config === home) assert.doesNotMatch(soul, /litellm|Ops\b/);
@@ -54,6 +58,14 @@ test('local overrides cannot leak project chats or silently inherit another mode
 
 function fixture(t, config = home) {
   const root = temp(t);
+  if (config === work) {
+    const old = process.env.PI_CODING_AGENT_DIR;
+    process.env.PI_CODING_AGENT_DIR = root;
+    t.after(() => {
+      if (old === undefined) delete process.env.PI_CODING_AGENT_DIR;
+      else process.env.PI_CODING_AGENT_DIR = old;
+    });
+  }
   const calls = [], lines = [], bots = [];
   const files = {};
   const add = (name, initial = '# ' + name) => {
@@ -82,7 +94,16 @@ test('preview and invalid combinations make no calls or writes', t => {
   main(['home'], f);
   assert.deepEqual(JSON.parse(f.lines.at(-1)).slice(-2), ['home', '--offer']);
   for (const flags of [['--offer', '--apply'], ['--adopt', 'x'], ['--apply', '--apply'],
-    ['--offer', '--skill'], ['--serena', '--adopt', 'TechLead']]) assert.throws(() => main(['home', ...flags], f));
+    ['--offer', '--skill'], ['--offer', '--globals'], ['--offer', '--bots'], ['--offer', '--projectmem'],
+    ['--serena', '--adopt', 'TechLead'], ['--globals', '--adopt', 'TechLead'], ['--bots', '--adopt', 'TechLead'],
+    ['--globals', '--bots'], ['--globals', '--globals'], ['--bots', '--bots'], ['--projectmem', '--projectmem']]) {
+    assert.throws(() => main(['home', ...flags], f));
+  }
+  for (const mode of ['--bots', '--globals']) {
+    for (const flag of ['--skill', '--serena', '--context7', '--projectmem']) {
+      assert.throws(() => main(['home', mode, flag], f));
+    }
+  }
   assert.deepEqual(f.calls, []);
   assert.deepEqual(fs.readdirSync(f.home), []);
 });
@@ -104,7 +125,7 @@ test('offer only missing local teammates with selected model, then apply to acce
   f.calls.length = 0;
   main(['work', '--offer'], f);
   assert.equal(f.calls.length, 1);
-  main(['work', '--apply'], f);
+  main(['work', '--bots', '--apply'], f);
   assert.equal(f.calls.filter(args => args[1] === 'set').length, 6);
   for (const {name, soul} of team(work)) {
     assert.equal(read(f.files[name]), soul);
@@ -113,8 +134,9 @@ test('offer only missing local teammates with selected model, then apply to acce
   const backups = path.join(f.home, '.orca', 'agents-setup-orca');
   const originals = fs.readdirSync(backups);
   assert.equal(originals.filter(p => p.endsWith('.bak')).length, 6);
-  main(['work', '--apply'], f);
+  main(['work', '--bots', '--apply'], f);
   assert.deepEqual(fs.readdirSync(backups), originals);
+  assert.ok(!fs.existsSync(path.join(f.home, '.agents')));
 });
 
 test('preflight rejects edited files, duplicate names and the wrong profile before writes', t => {
@@ -127,9 +149,14 @@ test('preflight rejects edited files, duplicate names and the wrong profile befo
   f.bots.push({...f.bots[0], name: 'techlead'});
   assert.throws(apply, /Ambiguous/);
   assert.ok(f.calls.every(args => args[1] === 'list'));
+  assert.equal(read(f.files.TechLead), '# TechLead');
+  assert.equal(read(f.files.Product), 'custom');
+  assert.ok(!fs.existsSync(path.join(f.home, '.agents')));
+  assert.ok(!fs.existsSync(path.join(f.home, '.orca', 'agents-setup-orca')));
   f.bots.pop();
   main(['home', '--apply', '--adopt', 'Product'], f);
   assert.equal(read(f.files.TechLead), '# TechLead');
+  assert.ok(!fs.existsSync(path.join(f.home, '.agents')));
   const backups = path.join(f.home, '.orca', 'agents-setup-orca');
   assert.equal(read(path.join(backups, fs.readdirSync(backups).find(p => p.endsWith('.bak')))), 'custom');
   fs.appendFileSync(f.files.Product, 'manual edit');
@@ -144,6 +171,106 @@ test('an incorrect local identity or linked SOUL cannot be overwritten', t => {
   f.bots[0].id = 'bot-TechLead';
   fs.linkSync(f.files.TechLead, path.join(f.home, 'second'));
   assert.throws(() => main(['home', '--apply', '--adopt', 'TechLead'], f), /regular file/);
+});
+
+for (const [config, client] of [[home, 'codex'], [work, 'pi']]) {
+  const probe = client === 'codex' ? ['codex', 'mcp', 'list', '--json'] : ['pi', '--help'];
+  const projectmem = [client, 'mcp', 'add', 'projectmem', '--', 'uvx', '--from', 'projectmem==0.3.7', 'pjm-mcp'];
+  const context7 = [client, 'mcp', 'add', 'context7', '--url', 'https://mcp.context7.com/mcp/oauth'];
+  const uvx = ['uvx', '--version'];
+
+  for (const globalsOnly of [false, true]) {
+    const args = globalsOnly ? [config.name, '--globals'] : [config.name];
+    test(args.join(' ') + ' previews offline and applies only the expected bots and globals', t => {
+      const f = fixture(t, config);
+      main(args, f);
+      const preview = f.lines.join('\n');
+      assert.equal(preview.includes('TechLead'), !globalsOnly);
+      for (const cmd of [projectmem, context7]) assert.ok(preview.includes(cmd.join(' ')));
+      assert.match(preview, /structural-search/);
+      assert.doesNotMatch(preview, /mcp add serena/);
+      assert.deepEqual(f.calls, []);
+      assert.deepEqual(fs.readdirSync(f.home), []);
+
+      const commands = [];
+      f.exec = argv => {
+        commands.push(argv);
+        return client === 'codex' ? '[]' : '--no-mcp';
+      };
+      if (!globalsOnly) f.add('TechLead');
+      main([...args, '--apply'], f);
+      assert.deepEqual(commands.slice(0, 2), [probe, uvx]);
+      assert.deepEqual(new Set(commands.slice(2)), new Set([projectmem, context7]));
+      const parent = path.join(f.home, '.agents', 'skills');
+      assert.deepEqual(fs.readdirSync(parent), ['structural-search']);
+      assert.equal(read(path.join(parent, 'structural-search', 'SKILL.md')),
+        read(new URL('./skills/structural-search/SKILL.md', import.meta.url)));
+      assert.ok(!fs.existsSync(path.join(f.home, '.projectmem')));
+      if (globalsOnly) {
+        assert.deepEqual(f.calls, []);
+        assert.ok(!fs.existsSync(path.join(f.home, '.orca')));
+      } else {
+        assert.deepEqual(f.calls.map(cmd => cmd[1]), ['list', 'set']);
+        assert.equal(field(f.calls[1], 'model'), config.bots.TechLead.model);
+        assert.equal(read(f.files.TechLead), team(config)[0].soul);
+        assert.ok(fs.existsSync(localFile(f, 'TechLead', 'skills/swarm/SKILL.md')));
+      }
+    });
+  }
+
+  test(client + ' preserves active and disabled ProjectMem registrations without probing uvx', t => {
+    const f = fixture(t, config);
+    const file = path.join(f.home, 'mcp.json');
+    for (const enabled of [false, true]) {
+      const commands = [];
+      const servers = {projectmem: {enabled, command: 'private-value'}};
+      if (enabled) servers.context7 = {url: 'https://example.org'};
+      const settings = JSON.stringify({mcpServers: servers});
+      if (client === 'pi') fs.writeFileSync(file, settings);
+      f.exec = argv => {
+        commands.push(argv);
+        return client === 'codex' ? JSON.stringify(Object.keys(servers).map(name => ({name, ...servers[name]}))) : '--no-mcp';
+      };
+      main([config.name, '--globals', '--apply'], f);
+      assert.deepEqual(commands, enabled ? [probe] : [probe, context7]);
+      if (client === 'pi') assert.equal(read(file), settings);
+    }
+    assert.deepEqual(f.calls, []);
+    assert.doesNotMatch(f.lines.join('\n'), /private-value/);
+  });
+}
+
+test('missing uvx aborts a full apply before registering servers or changing bots or skills', t => {
+  const f = fixture(t);
+  f.add('TechLead');
+  const commands = [];
+  f.exec = argv => {
+    commands.push(argv);
+    if (argv[0] === 'uvx') throw Error('uvx unavailable');
+    return '[]';
+  };
+  assert.throws(() => main(['home', '--apply'], f), /uvx/);
+  assert.deepEqual(commands, [['codex', 'mcp', 'list', '--json'], ['uvx', '--version']]);
+  assert.deepEqual(f.calls, [['bot', 'list']]);
+  assert.equal(read(f.files.TechLead), '# TechLead');
+  assert.ok(!fs.existsSync(localFile(f, 'TechLead', 'skills')));
+  assert.ok(!fs.existsSync(path.join(f.home, '.agents')));
+  assert.ok(!fs.existsSync(path.join(f.home, '.orca', 'agents-setup-orca')));
+});
+
+test('--projectmem requires uvx only on apply and registers no other tools', t => {
+  const f = fixture(t);
+  const args = ['home', '--projectmem'];
+  main(args, f);
+  assert.match(f.lines.join('\n'), /mcp add projectmem/);
+  assert.doesNotMatch(f.lines.join('\n'), /TechLead|context7|serena|structural-search/);
+  const commands = [];
+  f.exec = argv => { commands.push(argv); return '[]'; };
+  main([...args, '--apply'], f);
+  assert.deepEqual(commands, [['codex', 'mcp', 'list', '--json'], ['uvx', '--version'],
+    ['codex', 'mcp', 'add', 'projectmem', '--', 'uvx', '--from', 'projectmem==0.3.7', 'pjm-mcp']]);
+  assert.deepEqual(f.calls, []);
+  assert.deepEqual(fs.readdirSync(f.home), []);
 });
 
 test('tool flags skip bots, preserve configured servers and never overwrite skills', t => {
@@ -170,13 +297,7 @@ test('tool flags skip bots, preserve configured servers and never overwrite skil
 });
 
 test('work tools preserve user MCP settings without starting every server', t => {
-  const f = fixture(t);
-  const old = process.env.PI_CODING_AGENT_DIR;
-  process.env.PI_CODING_AGENT_DIR = f.home;
-  t.after(() => {
-    if (old === undefined) delete process.env.PI_CODING_AGENT_DIR;
-    else process.env.PI_CODING_AGENT_DIR = old;
-  });
+  const f = fixture(t, work);
   const file = path.join(f.home, 'mcp.json');
   fs.writeFileSync(file, '{"mcpServers":{"serena":{"command":"private-value"}}}');
   const calls = [];
@@ -208,6 +329,7 @@ test('parallel starts use the same local Item and base in separate worktrees', (
     assert.equal(field(args, 'worktree'), 'new-child');
     assert.equal(field(args, 'model'), work.roles['builder-medium'].model);
     assert.match(spec, /Never delegate/);
+    assert.match(spec, /Never initialize or change project memory/);
   }
   assert.match(jobs[2].spec, /Read-only/);
 });
@@ -300,8 +422,9 @@ test('every bot receives only its own referenced procedures and the preview show
     const f = fixture(t, config);
     const bots = team(config);
     for (const {name} of bots) f.add(name);
-    main([config.name], f);
-    main([config.name, '--apply'], f);
+    main([config.name, '--bots'], f);
+    assert.doesNotMatch(f.lines.join('\n'), /mcp add|structural-search/);
+    main([config.name, '--bots', '--apply'], f);
     assert.equal(fs.existsSync(path.join(f.home, '.agents')), false);
     assert.equal(bots.flatMap(b => b.skills).length, config === home ? 13 : 15);
     for (const {name, files, skills, soul} of bots) {
@@ -332,7 +455,7 @@ test('upgrades a managed pre-pack SOUL using its old receipt and keeps unrelated
   const custom = localFile(f, 'TechLead', 'skills/private/SKILL.md');
   fs.mkdirSync(path.dirname(custom), {recursive: true});
   fs.writeFileSync(custom, 'private');
-  main(['home', '--apply'], f);
+  main(['home', '--bots', '--apply'], f);
   assert.equal(read(custom), 'private');
   assert.equal(read(receipt), hash(team(home)[0].soul));
   assert.equal(read(path.join(state, fs.readdirSync(state).find(p => p.endsWith('.bak')))), old);
@@ -350,9 +473,10 @@ test('preserve both a pre-existing skill and later local edits even with --adopt
   assert.throws(() => apply(), /Preserving local skill file/);
   assert.equal(read(review), 'mine');
   assert.ok(!fs.existsSync(localFile(f, 'TechLead', 'skills')));
+  assert.ok(!fs.existsSync(path.join(f.home, '.agents')));
   assert.ok(f.calls.every(args => args[1] === 'list'));
   fs.unlinkSync(review);
-  apply();
+  apply('--bots');
   f.calls.length = 0;
   fs.appendFileSync(review, 'manual edit');
   assert.throws(() => apply('--adopt', 'Reviewer'), /Preserving local skill file/);
@@ -374,7 +498,7 @@ test('installed Swarm previews the documented example using only the local profi
   for (const config of [home, work]) {
     const f = fixture(t, config);
     f.add('TechLead');
-    main([config.name, '--apply'], f);
+    main([config.name, '--bots', '--apply'], f);
     const dir = localFile(f, 'TechLead', 'skills/swarm');
     const stack = JSON.parse(read(path.join(dir, 'scripts', 'routes.json')));
     assert.equal(stack.profile, config.name);

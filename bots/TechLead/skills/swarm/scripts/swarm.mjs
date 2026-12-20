@@ -70,6 +70,8 @@ export function prepare(stack, plan) {
     const spec = [
       'Leaf worker. Never delegate, launch Orca workers or use native subagents.',
       'Read project instructions. No external actions, push, merge, or changes outside your worktree.',
+      'Use Context7 only for public documentation and structural-search for syntax when useful.',
+      'Use the supplied project evidence. Never initialize or change project memory. Return findings to the owner.',
       'Check the initial HEAD equals ' + base + ' before working. Stop and report BLOCKED on mismatch.',
       writer ? 'Write only these paths: ' + JSON.stringify(paths) : 'Read-only. Leave all files unchanged.',
       'Role: ' + role, 'Goal: ' + goal, 'Assignment: ' + task, 'Verification: ' + checks,

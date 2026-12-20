@@ -12,7 +12,7 @@ Use one coordinator on a verified clean Git commit. Inspect active work first. D
 
 # Start from TechLead's local bot chat
 
-Write private UTF-8 JSON outside the repository. Replace the placeholders with an open Item number, exact local repo ID and full local commit SHA. Optional `run` selects a verified existing Run.
+Write private UTF-8 JSON outside the repository. Replace the placeholders with an open Item number, exact local repo ID and full local commit SHA. Optional `run` selects a verified existing Run. Include relevant ProjectMem decisions and known failed attempts in the goal or task text. Worktrees can lack the primary checkout's local memory.
 
 ```json
 {"item":17,"repo":"id:REPO","base":"FULL_SHA","mode":"split","goal":"CSV export","checks":"Verify escaping and empty rows","lanes":[{"name":"api","role":"builder-medium","task":"Implement endpoint","paths":["server/export"]},{"name":"ui","role":"builder-medium","task":"Connect button","paths":["web/export"]}]}

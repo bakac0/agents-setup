@@ -5,8 +5,8 @@ description: Translate an engineering request or Product handoff into scoped Orc
 
 # Plan only the work that is necessary
 
-1. Read the original request, current Item, constraints, existing evidence and open dispatches. For planning only, return the plan without launching implementation. For a defect require reproduction and a regression check. Prefer continuing an existing dispatch.
-2. Set an observable completion condition. Separate independent deliverables into distinct Items. Keep implementation, tests, fixes and review of one outcome on the same Item. Order changes that share contracts, generated files or writable paths.
+1. Read the original request, current Item, constraints, existing evidence and open dispatches. For planning only, return the plan without launching implementation. For a defect ask the author to reproduce the symptom through the affected interface, isolate the cause and rerun the original case after the repair. Request a regression test where practical. Prefer continuing an existing dispatch.
+2. Resolve implementation uncertainty with code, tests or a small reversible experiment. For a consequential product ambiguity consult Product once with a concrete case and proposed default. Keep the decision on your existing Item. Set an observable completion condition. Separate independent deliverables into distinct Items. Keep implementation, tests, fixes and review of one outcome on the same Item. Order changes that share contracts, generated files or writable paths.
 3. Choose `builder-simple` for isolated fixes, `builder-medium` for routine changes and `builder-hard` for high risk, complexity or two distinct failed repairs with new evidence. Include the failing case on escalation. Never raise spend just to add model variety.
 4. Prepare an English brief per assignment with Item, repo, exact base, allowed paths, interfaces, project rules, tests, reporting requirements and non-goals. Include any relevant worker instructions directly. Do not assume a worker inherits bot skills. Record each route, task ID, dispatch ID and the evidence expected.
 
