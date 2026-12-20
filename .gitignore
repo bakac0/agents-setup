@@ -1,8 +1,6 @@
-skills
-.serena
-.playwright-cli/
-playwright-report/
-test-results/
+*.local.json
+*.receipts/
+.env
+.env.*
 node_modules/
-
-.skill-lock.json
+.serena/

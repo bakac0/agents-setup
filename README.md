@@ -1,161 +1,66 @@
-# Engineering agent stack
+# Команда Orca
 
-A shared engineering environment for OpenCode v2 and Codex. Both clients use the same engineering rules, role sources and skill manifest. The installer generates each client's native configuration.
+[Дом](profiles/home.json) — Codex по подписке. [Работа](profiles/work.json) — Pi через LiteLLM. Основные задачи выполняет DeepSeek, сложные изменения — Qwen, ревью — Kimi. Нужны Git, Node.js 22.20+, [uv с uvx](https://docs.astral.sh/uv/getting-started/installation/), клиент с поддержкой MCP и запущенная Orca с включённым CLI.
 
-## Install or update
+## Запуск
 
-Run from this checkout. Preview first, then use the same entry point to install or update:
+1. Выбери один профиль на этой машине. В командах ниже замени `home` на `work` для работы. Проверь доступные модели в клиенте. Для Pi заранее настрой провайдер `litellm` в [models.json](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/models.md) со своим адресом и `"apiKey": "$LITELLM_API_KEY"`.
+2. Из корня репозитория запусти `node setup.mjs home`. Предпросмотр покажет общие инструменты, модели, личные скиллы и текст для чата. Он ничего не меняет.
+3. В [Orca](https://orca.dev/docs/bots) создай локального `TechLead` через **Bots → + → New bot → Start from scratch**. Оставь описание пустым, выбери клиента и модель из предпросмотра. Отправь последние две строки вывода в личный чат TechLead. Он вызовет `--offer` для недостающих ботов. Нажми **Create bot** на нужных карточках. Для работы только с TechLead пропусти предложения.
+4. После первого ответа ботов выполни в обычном терминале `node setup.mjs home --apply`. Команда настроит общие инструменты выбранного клиента, назначит модели и установит `SOUL.md` и личные скиллы каждому существующему боту профиля. Открой новые чаты. В **Settings → Orchestration** выбери **Nested worker depth = 1**. Встроенные сабагенты клиента ограничиваются отдельно.
 
-| Work PC | Home PC |
-|---|---|
-| `node bin/install.mjs --profile work --dry-run` | `node bin/install.mjs --profile home --dry-run` |
-| `node bin/install.mjs --profile work` | `node bin/install.mjs --profile home` |
-| `node bin/doctor.mjs --profile work` | `node bin/doctor.mjs --profile home` |
+## Общие инструменты
 
-Run only the appropriate column on each host. Update the setup checkout through Git; do not sync project memory, sessions or credentials between machines. Bash wrappers accept the same flags: `bash bin/install-all.sh --profile work`.
+При обычном `--apply` установщик регистрирует два MCP в пользовательских настройках выбранного клиента. У Codex это `~/.codex/config.toml`, у Pi — `~/.pi/agent/mcp.json`. Один общий скилл виден обоим клиентам на этой машине. Существующие регистрации, включая отключённые, и локальные копии скилла сохраняются.
 
-PowerShell equivalent:
+| Инструмент | Что получает агент |
+| --- | --- |
+| [ProjectMem](https://github.com/riponcm/projectmem) | Сервер `uvx --from projectmem==0.3.7 pjm-mcp` для чтения решений, неудачных попыток и проверенных исправлений. |
+| [Context7](https://context7.com/docs/howto/oauth) | Документация библиотек через OAuth. Если потребуется вход, выполни `codex mcp login context7` или `pi mcp login context7`. |
+| [Structural Search](skills/structural-search/SKILL.md) | `~/.agents/skills/structural-search/SKILL.md`. Для поиска используй [ast-grep](https://ast-grep.github.io/guide/quick-start.html) или команду через `npx` из скилла. |
 
-```powershell
-& .\bin\install-all.ps1 --profile home --dry-run
-& .\bin\install-all.ps1 --profile home
+Для настройки без Orca выполни `node setup.mjs home --globals --apply`. Флаг `--bots` ограничивает изменения ботами. Для отдельных инструментов выбери `--projectmem`, `--context7`, `--skill` или `--serena`. Последний регистрирует уже установленную Serena. Без `--apply` доступен предпросмотр.
+
+Открой новый чат бота и проверь `/mcp`. [Список серверов хоста Orca](https://orca.dev/docs/agents/mcp-servers) управляется отдельно. Установщик не включает `Tools → Your MCP servers` и не дублирует там настройки клиентов. Для отдельного аккаунта или другого клиента проверь его собственную конфигурацию.
+
+### Память конкретного проекта
+
+Установка не создаёт `.projectmem/`. При настройке нового проекта TechLead может инициализировать память с разрешения владельца. Для ручной инициализации один раз выполни в основном checkout целевого проекта следующую команду.
+
+```sh
+uvx --from projectmem==0.3.7 pjm init --no-hooks --no-global --no-watch --no-backfill --no-claude-md --no-mcp-config --no-structure
 ```
 
-Both wrappers call `bin/install.mjs`. The installer detects OpenCode and Codex on PATH and skips configuration for an absent client. If both are absent, it exits without installing anything. For an installed client, use Node.js >=22.20.0, npm and Git. OpenCode requires a stable version >=2.2.5 and <3. POSIX OpenCode tooling and uv bootstrapping require curl. In WSL, use Linux Node.js and npm.
+Команда регистрирует проект, создаёт файлы памяти и может изменить `.gitignore`. Проверь изменения перед коммитом. Для `agents-setup`, домашних папок ботов и временных worktree пропусти этот шаг. Владелец карточки сверяет путь через `current_project`, передаёт исполнителям нужные решения и записывает проверенный итог.
 
-`--dry-run` prints operations without installing or writing configuration; it still checks prerequisites and reads the current environment. `node bin/install.mjs --help` prints the selected step plan without executing checks. Optional flags: `--with-rtk` enables the Codex-only RTK step; `--with-frontend-tools` prints the manual interactive Modern Web Guidance setup command, rather than running its wizard.
+## Ежедневная работа
 
-The installer deploys policy, generated agents and translator, synchronizes skills, configures MCP servers, and refreshes plugins. Optional Playwright, ast-grep, Plannotator and RTK failures warn and continue; required-step failures stop. Inspect the numbered failure before retrying. Upgrading an existing installation adopts the deployed agent files and removes the four retired agents (`builder-expert`, `reviewer-fast`, `tester`, `repo-scout`), backing up replaced and removed files first. For manual control, run `node bin/deploy-config.mjs --profile <profile> --adopt --prune-legacy`; the standalone command without these flags keeps the strict default and refuses unmanaged collisions. Deployment backups and ownership state are described in [MIGRATION.md](MIGRATION.md).
+Начни с TechLead или напиши профильному боту напрямую. Опиши результат своими словами. Бот сам выбирает нужный скилл из своей папки `skills/`. Временный исполнитель получает конкретное задание от владельца карточки. Только владелец отправляет тебе вопросы в [Activity → Needs you](https://orca.dev/docs/activity). Включи **Settings → Experimental → Activity Center**, чтобы видеть их вместе.
 
-## What gets installed
+| Бот | Пример запроса | Личные скиллы |
+| --- | --- | --- |
+| [TechLead](bots/TechLead) | Добавь экспорт CSV. Раздели API и интерфейс, собери результат и запроси ревью. | `onboard`, `decompose`, `swarm`, `chase`, `digest`, `correct`, `reflect` |
+| [Product](bots/Product) | Уточни, какие строки экспортировать, предложи критерии и разбей на задачи. | `grill-me`, `write-a-prd`, `prd-to-issues` |
+| [Architect](bots/Architect) | Сравни потоковую выгрузку и фоновую задачу, зафиксируй решение. | `architecture-review`, `write-adr`, `blast-radius` |
+| [Research](bots/Research) | Проверь поддержку CSV в двух библиотеках по первичным источникам. | `deep-research` |
+| [Reviewer](bots/Reviewer) | Проверь итоговый diff, права доступа и обработку пустой выборки. | `review-diff`, `code-review`, `blast-radius`, `interrogate`, `verify-this` |
+| [Ops](bots/Ops) · только work | Найди причину падения пайплайна и подготовь сводку по релизу. | `ci-investigation`, `release-management` |
 
-| Component | Owner | Repository responsibility |
-|---|---|---|
-| Ordinary skills | Vercel Skills CLI | Declare intent in `skills.json`; sync and scoped pruning |
-| OpenCode plugins | Native OpenCode plugin manager | Normalize registrations and record resolved versions |
-| Codex plugins | Codex | Install Ponytail and leave hook trust to the user |
-| Python apps | uv | Launch the isolated Serena environment |
-| Node CLIs | npm | Install Playwright CLI, optional ast-grep and status-line dependencies |
-| System apps | winget / brew | Prefer system packages for optional RTK, with platform fallbacks |
-| MCP servers | Client configuration | Register Context7 and Serena in each installed client |
-| Local adaptations | This repository | Rules, generated agent sources, translator, wrappers and Doctor |
+Для простой правки TechLead выбирает одного исполнителя. Для независимых частей [Swarm](bots/TechLead/skills/swarm/SKILL.md) запускает до трёх сессий на одной карточке, из них до двух авторов в отдельных worktree. Сравнение двух вариантов по общим критериям запускается по запросу. Скрипт и модели Swarm устанавливаются в папку TechLead.
 
-See [`bin/install.mjs`](bin/install.mjs) for the authoritative ordered steps and [`docs/optional-tools.md`](docs/optional-tools.md) for tool selection. The installer does not install OpenChamber or Codex or initialize Git projects.
+### Проверка результата
 
-## Agents
+- **Architect и Reviewer** используют [blast-radius](bots/shared/skills/blast-radius/SKILL.md) для проверки последствий. Например, сможет ли старый импортёр прочитать новый CSV, если поле с нулём исчезнет.
+- **Reviewer** проверяет утверждения через [verify-this](bots/Reviewer/skills/verify-this/SKILL.md). Для вопроса «Время выгрузки сократилось на 20%?» он сравнит замеры на одинаковых данных. Без исходного замера ответ останется неопределённым.
+- **Reviewer** ищет воспроизводимые контрпримеры через [interrogate](bots/Reviewer/skills/interrogate/SKILL.md). Для проверки двумя моделями попроси об этом прямо. Ещё одно основание — существенное разногласие после проверки. Владелец карточки может добавить одного исполнителя `reviewer-independent` в режиме чтения. По умолчанию дома это Astra в дополнение к Sol, на работе — Qwen в дополнение к Kimi. Если идентификаторы моделей совпадают, установщик скрывает этот вариант.
+- **TechLead** по просьбе или при двух независимых случаях одной ошибки применяет [correct](bots/TechLead/skills/correct/SKILL.md) и предлагает способ её предотвратить. [Reflect](bots/TechLead/skills/reflect/SKILL.md) помогает извлечь урок из сложной задачи. Изменения скиллов требуют отдельного согласования.
 
-The roster is defined in [`myagents/roles.json`](myagents/roles.json); deployment renders `myagents/body/` and `myagents/partials/` into `<config>/agents/*.md`.
+Установка не создаёт расписаний и не выдаёт доступ к поиску, CI или трекерам. Для сводки напиши TechLead «Что ждёт моего ответа и что готово к ревью?».
 
-| Role | Purpose |
-|---|---|
-| `orchestrator` | Triage, dispatch, coordination and integration |
-| `planner` | One read-only planner for requested plans, complex changes and cross-system architecture |
-| `builder-simple` | Small isolated code, test and documentation changes |
-| `builder-medium` | Ordinary multi-file implementation and refactoring |
-| `builder-worker` | OpenCode primary entry point for a local worker; reuses the medium Builder mapping |
-| `builder-hard` | Long-horizon changes, migrations and complex debugging |
-| `reviewer` | Substantive read-only code review and test evidence |
-| `reviewer-independent` | Separate-model review and high-risk second opinions |
-| `research` | Repository mapping, documentation and primary-source research |
-| `analyst` | Cited requirements and decisions from authorized business sources |
-| `vision` | Screenshot, diagram and UI analysis |
-| `vision-second-opinion` | Independent analysis of ambiguous visual evidence |
-| `workflow` | Repeated authorized SaaS operations, read-only by default |
-| `git-manager` | Authorized local branches, staging and Conventional Commits |
+## Обновление
 
-Model IDs and effort variants live only in [`profiles/*.json`](profiles/). Doctor validates both mappings, compares the selected profile's installed agent model/variant IDs and translator, and reports drift. It does not print every effective runtime assignment. `--with-model` checks only the selected profile's catalog, not successful inference.
+После обновления ветки или профиля повтори `node setup.mjs home --apply` и открой новые чаты. Если нужны только обновления ботов, выполни `node setup.mjs home --bots --apply` или `node setup.mjs work --bots --apply`. Скрипт сверяет ID, имя и клиент, проверяет конфликты до смены моделей и сохраняет копии заменяемых файлов в `~/.orca/agents-setup-orca/`. Остальные скиллы и память ботов сохраняются.
 
-Adaptive routing starts with the lightest route justified by risk:
-- Simple: isolated Builder work, targeted checks, risk-based review.
-- Standard: multi-file Builder work, substantive review and verification.
-- Complex changes use evidence, a Planner, implementation and review. Resolve open decisions before dependent edits.
-- Architectural: high-risk planning, bounded model debate and an ADR before implementation.
-- Bugfix: reproduce, diagnose, add regression coverage, fix and verify at the observed complexity.
-- Research/docs/Git: route to the corresponding scoped role; escalate only on evidence.
+При конфликте со скиллом сравни файлы и перенеси свою версию в отдельную папку перед повтором. Для замены отредактированного `SOUL.md` после проверки выполни `node setup.mjs home --adopt TechLead --apply`. Команда обновит только выбранного бота. Защита скиллов от перезаписи остаётся в силе. При ошибке уже применённые настройки остаются. Модели можно вернуть через Orca.
 
-The Orchestrator is the only dispatcher. `subagent-driven-development` and `implement-spec` are disabled dispatch skills; leaf agents cannot spawn children. Reviewers cannot edit, but permitted shell checks are not a hard read-only sandbox.
-
-The shared workflow is provider-neutral: straightforward answers may use zero children; known fixes use one Builder, with failed checks returned to that owner. Resolve review roles from the local profile. A second reasoning variant is not a second model; opaque gateway aliases leave independence unverified. Local workers use one supervised level, initially at most two nonoverlapping writers. `builder-worker` is OpenCode-only; Codex keeps the existing Builder specialists, and work Codex specialists inherit their session model/provider.
-
-A plan-only request ends with the plan. An implementation request covers routine reversible edits and checks within scope. The Orchestrator uses Plannotator for requested sign-off and outstanding high-risk or material decisions. Independent authorized work can continue while one part waits.
-
-Verification follows risk. A small change can still need integration evidence. Rerun affected checks after the tested inputs change, including uncommitted changes. See [workflow verification](docs/workflow-verification.md) for examples.
-
-## Profiles
-
-`work` uses the configured LiteLLM provider assignments; `home` uses OpenAI assignments and effort variants. Agent bodies and permission presets are shared. Each profile also owns `translator.model`; credentials and model availability remain machine-specific.
-
-Selection precedence: `--profile work|home` > `AGENT_STACK_PROFILE` > `<config>/stack-profile`. Initial installation requires a selection. `<config>` resolves from `OPENCODE_CONFIG_DIR`, otherwise `$XDG_CONFIG_HOME/opencode`, otherwise `~/.config/opencode`. Switching profiles redeploys the translator configuration, backing up changed files rather than preserving old settings in place.
-
-### Home with ChatGPT Pro
-
-Use [OpenCode's ChatGPT sign-in](https://opencode.ai/docs/providers/#chatgpt) via `/connect` → OpenAI → Sign in with ChatGPT. Check `/models` for the IDs and effort variants in [home.json](profiles/home.json) before updating. In Codex, sign in with ChatGPT and check [the CLI model picker](https://learn.chatgpt.com/docs/models) with `/model`. The installer preserves your Codex lead model and login. The profile sets the OpenCode lead and the specialists in both clients.
-
-The home Orchestrator shares its model and high reasoning effort with the planner, hard builder and alternate reviewer. Routine implementation, translation and Git work use lighter models. The `profile.review` check in Doctor lists the first configured reviewer on a different base model for each Builder. Confirm the actual models in the session, especially when specialists inherit the lead model.
-
-After installing, run `node bin/doctor.mjs --profile home --with-model` for the OpenCode catalog. This checks base IDs only. It cannot confirm your plan, effort support or remaining quota. If a model is unavailable, keep the previous setup or restore it using [MIGRATION.md](MIGRATION.md). Stop affected calls at quota exhaustion. Never switch to API-key billing or another provider without explicit approval.
-
-## Diagnostics
-
-```bash
-node bin/doctor.mjs
-node bin/doctor.mjs --offline
-node bin/doctor.mjs --json
-node bin/doctor.mjs --with-model
-```
-
-Doctor never writes configuration. Default checks combine local files with free CLI probes; `--offline` skips runtime probes. `--json` writes result objects to stdout and a summary to stderr. `--with-model` adds a model-catalog listing only: **no inference call**. Use `--profile work|home` or `--config-dir DIR` to inspect the intended configuration.
-
-Results: **PASS** = check satisfied, **WARN** = drift or optional setup needs attention, **FAIL** = required input or invariant failed, **SKIP** = unavailable or intentionally omitted. Exit 0 means no FAIL (warnings/skips may remain); exit 1 means FAIL or a CLI error.
-
-Checks include tools, profile coverage, deployed agents/instructions, ownership state, skills, config parsing, plugin registrations, translator files/config, MCP listings and permission invariants. IDs such as `agents.deployed`, `plugins.duplicates`, `translator.config` and `models` identify the failing area. Registration/listing is not proof of live plugin activation or functional MCP requests.
-
-Installer state at `<config>/stack-state.json` records `setupRevision` and `observedVersions.node`, `.opencode`, `.orca` and `.plugins`. Unavailable tool probes are `null`; older state remains readable. These are observations, not pins or proof of runtime activation. Permission checks describe **source policy**, not runtime enforcement.
-
-## Skills
-
-[`skills.json`](skills.json) declares sources, the pinned Vercel CLI, supported clients and optional per-entry `profiles` scoping. The main installer synchronizes with pruning; standalone installation prunes only with `--prune`.
-
-```bash
-bash bin/install-skills.sh --profile work --dry-run --prune
-bash bin/install-skills.sh --profile work --check
-bash bin/install-skills.sh --profile work --list
-```
-
-PowerShell uses `& .\bin\install-skills.ps1` with the same flags. `--check` delegates update checking to Vercel and can exit nonzero when updates exist. After reviewing a legacy conflict, `--migrate-legacy` backs up conflicting entries under `~/.agents/skill-migration-backups/`. Vercel owns downloaded files/lockfiles; `~/.agents/.vercel-skillstack.json` records managed names. Pruning is limited to manifest or previously managed names, not unrelated skills.
-
-Per-machine toggles: `node bin/skills-toggle.mjs off pr`, `node bin/skills-toggle.mjs on pr`, and `node bin/skills-toggle.mjs status`. These change `<config>/skill-toggles.json` and OpenCode permissions, not skill files or Codex permissions. Default-disabled dispatch skills are applied only when no explicit choice exists; legacy toggle files remain unchanged.
-
-## Ponytail, RTK, context-mode
-
-Ponytail is a pinned native plugin; its exact pin lives in [`bin/lib/config.mjs`](bin/lib/config.mjs). The installer creates `~/.config/ponytail/config.json` with `lite` as default only if absent, and backs up stale Ponytail skill directories. `/ponytail` is a **global** mode switch shared by agents and sessions, not an automatic per-agent optimization. See [Codex migration](MIGRATION.md#codex) for its separate hook-trust step.
-
-RTK is excluded from the OpenCode path because its V2 hook is unsupported. Only `--with-rtk` requests installation and initialization for Codex. Presence does not prove effective command rewriting.
-
-context-mode is opt-in, local-only, and not installed by this stack. **Never enable the paid Gateway.** Its local output index can retain sensitive data without a documented secret-redaction guarantee; reduced output is not a guaranteed cost saving. Read [optional tools](docs/optional-tools.md#context-mode) before enabling it.
-
-## Testing and CI
-
-Run `npm ci` to install pinned development dependencies, then `npm test` and `npm run lint`. [`bin/test.mjs`](bin/test.mjs) discovers top-level `bin/*.test.mjs`. Tests cover generation/permissions, deployment/restore, configuration edits, skill policy, translator fail-open behavior and Doctor with isolated fixtures/stubs.
-
-The [CI workflow](.github/workflows/ci.yml) declares Ubuntu, macOS and Windows × Node 22.20 and 24, running `npm ci`, `npm test` and `npm run lint`. This is a configured matrix, not a claim that those jobs have passed. Tests do not prove real package installation, live plugin activation, provider authentication, model quality or rendered browser correctness. See the [workflow verification matrix](docs/workflow-verification.md).
-
-## Known limits
-
-- **UNVERIFIED:** Windows junction behavior and integration on other target machines.
-- **UNVERIFIED:** live translator/Ponytail activation on the actual OpenChamber/OpenCode server and end-to-end translation with authenticated models.
-- **UNVERIFIED:** Codex lifecycle-hook trust and effective RTK rewriting on the target machine.
-- **UNVERIFIED:** context-mode integration, sensitive-output handling and workload-specific savings.
-- Profiles are assignments, not availability guarantees.
-- OpenCode permissions are an admission policy, not an OS sandbox: a permitted shell or read tool can still reach files that a textual prohibition forbids, so secret handling is behavioural rather than enforced at the value level.
-- Windows symlinked or junctioned config directories are not exercised by the test suite; deployment writes atomically via a temp file plus rename and does not verify junction semantics.
-- Live plugin activation and Codex hook trust are not verified in CI.
-- Doctor does not yet show per-role effective assignments, verify activation hooks, or establish functional MCP connectivity; its current checks are not an end-to-end health certificate.
-
-## References
-
-- [Migration and rollback](MIGRATION.md), [shared engineering rules](myagents/global.md), [repository rules](AGENTS.md), [optional tools](docs/optional-tools.md)
-- [Workflow verification](docs/workflow-verification.md)
-- [OpenCode v2 plugin API](https://opencode.ai/v2/docs/build/plugins/), [OpenCode instructions](https://opencode.ai/docs/instructions/)
-- [Vercel Skills CLI](https://github.com/vercel-labs/skills), [Ponytail](https://github.com/DietrichGebert/ponytail)
-- [RTK supported agents](https://github.com/rtk-ai/rtk/blob/develop/docs/guide/getting-started/supported-agents.md), [context-mode](https://github.com/mksglu/context-mode)
+Для локальной привязки чата создай `profiles/work.local.json` с `{"profile":"work","targets":{"demo":"orca_session_id:REPLACE"}}`. Замени адрес на настоящий. Так же можно переопределять отдельные записи `bots` и `roles`, задавая клиент и модель целиком. Эти файлы игнорируются Git. Проверки репозитория запускаются командой `node --test`.

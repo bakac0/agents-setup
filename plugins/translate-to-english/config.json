@@ -1,7 +1,0 @@
-{
-  "enabled": true,
-  "model": "openai/gpt-6-luna",
-  "timeoutMs": 45000,
-  "translateAll": false,
-  "cachePerSession": true
-}

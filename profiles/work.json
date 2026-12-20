@@ -1,49 +1,21 @@
 {
-  "schemaVersion": 1,
   "profile": "work",
-  "translator": {"model": "litellm/gpt-6-luna"},
-  "agents": {
-    "orchestrator": {
-      "model": "litellm/deepseek-v4.1-flash"
-    },
-    "planner": {
-      "model": "litellm/claude-opus-5-5"
-    },
-    "builder-simple": {
-      "model": "litellm/deepseek-v4.1-flash"
-    },
-    "builder-medium": {
-      "model": "litellm/qwen4-max"
-    },
-    "builder-hard": {
-      "model": "litellm/claude-opus-5-5"
-    },
-    "builder-worker": {
-      "model": "litellm/qwen4-max"
-    },
-    "reviewer": {
-      "model": "litellm/kimi-k3.1-pro"
-    },
-    "reviewer-independent": {
-      "model": "litellm/kimi-k3.1-pro"
-    },
-    "analyst": {
-      "model": "litellm/qwen4-max"
-    },
-    "research": {
-      "model": "litellm/deepseek-v4.1-flash"
-    },
-    "vision": {
-      "model": "litellm/gpt-6-luna"
-    },
-    "vision-second-opinion": {
-      "model": "litellm/gemini-4-argon"
-    },
-    "workflow": {
-      "model": "litellm/deepseek-v4.1-flash"
-    },
-    "git-manager": {
-      "model": "litellm/deepseek-v4.1-flash"
-    }
+  "bots": {
+    "TechLead": {"agent": "pi", "model": "litellm/deepseek-v4.1-flash"},
+    "Product": {"agent": "pi", "model": "litellm/qwen4-max"},
+    "Research": {"agent": "pi", "model": "litellm/deepseek-v4.1-flash"},
+    "Reviewer": {"agent": "pi", "model": "litellm/kimi-k3.1-pro"},
+    "Architect": {"agent": "pi", "model": "litellm/qwen4-max"},
+    "Ops": {"agent": "pi", "model": "litellm/deepseek-v4.1-flash"}
+  },
+  "roles": {
+    "builder-simple": {"agent": "pi", "model": "litellm/deepseek-v4.1-flash"},
+    "builder-medium": {"agent": "pi", "model": "litellm/deepseek-v4.1-flash"},
+    "builder-hard": {"agent": "pi", "model": "litellm/qwen4-max"},
+    "tester": {"agent": "pi", "model": "litellm/deepseek-v4.1-flash"},
+    "research": {"agent": "pi", "model": "litellm/deepseek-v4.1-flash"},
+    "vision": {"agent": "pi", "model": "litellm/gpt-6-luna"},
+    "reviewer": {"agent": "pi", "model": "litellm/kimi-k3.1-pro"},
+    "reviewer-independent": {"agent": "pi", "model": "litellm/qwen4-max"}
   }
 }
