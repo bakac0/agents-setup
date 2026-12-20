@@ -13,7 +13,7 @@ Read the latest Item, linked dispatches, owner answers, current revision and ope
 - **Review** — distinguish reproduced defects from preferences. Resolve actionable findings and recheck the combined result. Ask for the missing evidence on contested findings. Confirm reviews and required checks apply to the latest revision.
 - **Blocked** — send user-only actions to Needs you. For external waits record a reason and a confirmed wake. If no trigger exists, explain the limitation and the next check. Keep running unrelated work.
 
-If two independent changes exhibit the same mistake, use `skills/correct/SKILL.md` before proposing prevention. Repeated alerts for a single revision count once. For a requested retrospective or a reusable lesson after nonroutine work, use `skills/reflect/SKILL.md` without creating another task.
+If two independent changes exhibit the same mistake, use `skills/correct/SKILL.md` before proposing prevention. Repeated alerts for a single revision count once. Use `skills/retro/SKILL.md` for a requested retrospective or `skills/reflect/SKILL.md` for a single reusable lesson after nonroutine work. Keep the same Item.
 
 ## Second opinion
 

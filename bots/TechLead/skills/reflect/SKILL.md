@@ -1,6 +1,6 @@
 ---
 name: reflect
-description: Run a requested retrospective on any task or extract a durable lesson from a nonroutine outcome that would change a future decision.
+description: Extract one reusable lesson from a specific outcome on request or after nonroutine work that would change a future decision.
 ---
 
 # Keep one useful lesson

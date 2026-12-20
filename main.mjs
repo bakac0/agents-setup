@@ -4,7 +4,10 @@ import path from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {profile, team, launchArgs, resolveCli} from './lib/team.mjs';
-import {botFolders, planSync, sharedSkill} from './lib/sync.mjs';
+import {botFolders, planSync, globalSkills, installSkills, exportRole} from './lib/sync.mjs';
+import {activity} from './lib/activity.mjs';
+import {memoryHandlers} from './lib/memory.mjs';
+import {fillNewBot} from './lib/windows.mjs';
 
 // Match Orca's profile-state-root. Never fall back to a different profile
 // just because the current one has no bots.
@@ -32,8 +35,14 @@ async function cli(args, signal) {
     .catch(error => ({stdout: error.stdout, failed: true}));
   let response;
   try { response = JSON.parse(result.stdout); } catch { /* No usable response from the host. */ }
+  // The offline skills installer has a different CLI contract from RPC commands.
+  if (args[0] === 'skills' && !result.failed && response?.executed && response.summary?.ok) return response.result;
   if (result.failed || !response?.ok || !response.result) {
-    throw Error(response?.error?.message || 'Нет ответа от Orca CLI. Проверь доступность локальной Orca.');
+    // CLI diagnostics may contain account data or absolute paths.
+    signal?.throwIfAborted();
+    if (args[0] === 'bot' && args[1] === 'set') throw Error('Orca отклонила настройку. Проверь клиента и ID модели бота.');
+    if (args[0] === 'skills') throw Error('Не удалось установить общие скиллы. Проверь Orca CLI и доступ к ~/.agents/skills.');
+    throw Error('Нет связи с локальной Orca. Проверь CLI и обнови панель.');
   }
   return response.result;
 }
@@ -97,16 +106,37 @@ export function handlers({home = os.homedir(), root = stateRoot(home), call = cl
         return {...row, status: 'blocked', issue: error.message};
       }
     });
-    let skill = null, skillError = null;
-    try { skill = sharedSkill(home); }
-    catch (error) { skillError = error.message; }
-    return {jobs, view: {profile: name, bots, hasLocalBot: roster.length > 0, prompt: offers(missing), warning, skill, skillError}};
+    return {jobs, view: {
+      profile: name, bots, hasLocalBot: roster.length > 0, prompt: offers(missing), warning,
+      windows: process.platform === 'win32',
+    }};
   }
 
   let busy = false;
   return {
+    ...memoryHandlers({home, root, call}),
+    'activity.list': (_, {signal} = {}) => activity(call, signal),
+    'skill.status': () => globalSkills(home),
+    'skill.install': ({names}, {signal} = {}) => installSkills(home, names, call, signal),
     'team.status': async (params, {signal} = {}) => (await inspect(params?.profile, signal)).view,
-    'skill.install': () => sharedSkill(home, true),
+    'team.export': ({profile: key, name}) => {
+      // Only package the public role definition. Never resolve local overrides here.
+      const role = team(profile(key)).find(bot => bot.name === name);
+      if (!role) throw Error('Нет такой роли в профиле.');
+      return {folder: exportRole(root, role)};
+    },
+    'team.fill': async ({profile, name}, {signal} = {}) => {
+      if (process.platform !== 'win32') throw Error('Автозаполнение доступно в Windows.');
+      if (busy) throw Error('Установка уже идёт.');
+      busy = true;
+      try {
+        const {view} = await inspect(profile, signal);
+        if (view.warning || !view.bots.some(bot => bot.name === name && bot.status === 'missing')) {
+          throw Error('Проверь список ботов перед созданием.');
+        }
+        return await fillNewBot({name, call, signal});
+      } finally { busy = false; }
+    },
     'team.apply': async ({profile, bots, manual, models}, {signal} = {}) => {
       if (busy) throw Error('Установка уже идёт.');
       if (!['home', 'work'].includes(profile) || !Array.isArray(bots) || !bots.length ||

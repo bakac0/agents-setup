@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "wrk-team",
   "name": "WRK Team",
-  "version": "0.1.0",
-  "description": "Set up a local team of Orca bots for Home or Work, with role skills, shared Structural Search, ProjectMem and Context7.",
+  "version": "0.2.0",
+  "description": "Add and configure local Home or Work bots, install shared skills, connect ProjectMem and Context7, and see what needs your attention.",
   "author": {
     "name": "bakac0",
     "url": "https://github.com/bakac0"
@@ -21,7 +21,8 @@
         "id": "wrk-team",
         "title": "WRK Team",
         "icon": "bot",
-        "entry": "panel.html"
+        "entry": "panel.html",
+        "whenHidden": "keep"
       }
     ],
     "mcpServers": [

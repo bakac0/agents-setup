@@ -32,6 +32,9 @@ test('profiles isolate teams and expose only the assigned worker routes', () => 
       assert.match(soul, /--status needs-you/);
       assert.match(soul, /No native subagents/);
       assert.match(soul, /current_project\(project=<absolute root>\)/);
+      assert.match(soul, /start_session\(project=<absolute root>\)/);
+      assert.match(soul, /precheck_files/);
+      assert.match(soul, /projectmem tool error:/);
       assert.match(soul, /Context7/);
       assert.match(soul, /structural-search/);
       assert.equal(soul.includes('skills/grill-me/SKILL.md'), name === 'Product');
@@ -101,9 +104,10 @@ test('manifest entries run without a build, MCP declarations belong to the plugi
   const handlers = {};
   activate({panels: {handle(key, fn) { handlers[key] = fn; }}});
   const panel = read(new URL(manifest.contributes.panels[0].entry, import.meta.url));
-  const names = [...panel.matchAll(/request\('([a-z.]+)'/g)].map(m => m[1]);
-  assert.deepEqual(Object.keys(handlers).sort(), names.sort());
-  assert.doesNotThrow(() => new Function(panel.split('<script>')[1].split('</script>')[0]));
+  const script = panel.split('<script>')[1].split('</script>')[0];
+  assert.doesNotThrow(() => new Function(script));
+  const names = new Set([...script.matchAll(/request\(['"]([a-z.]+)['"]/g)].map(m => m[1]));
+  assert.deepEqual(Object.keys(handlers).sort(), [...names].sort());
 });
 
 test('clean profiles only read the roster, and all panel responses are JSON values', async t => {
@@ -113,7 +117,7 @@ test('clean profiles only read the roster, and all panel responses are JSON valu
     assert.deepEqual(JSON.parse(JSON.stringify(view)), view);
     assert.ok(view.bots.every(b => b.status === 'missing'));
     assert.equal(view.hasLocalBot, false);
-    assert.equal(view.skill, 'missing');
+    assert.equal(view.windows, process.platform === 'win32');
   }
   await assert.rejects(() => f.status('../work'), /Select/);
   assert.ok(f.calls.every(args => args[1] === 'list'));
@@ -225,24 +229,172 @@ test('model failures are visible per bot, do not change its files or prevent an 
   assert.equal(read(f.files.TechLead), team(home)[0].soul);
 });
 
-test('global installation needs no CLI, touches only ~/.agents/skills and preserves edits and links', t => {
+const bundledSkills = ['structural-search', 'project-memory', 'code-simplifier'];
+const nativeSkills = ['orca-cli', 'orchestration'];
+const optionalSkills = ['better-writing', 'technical-writing', 'drawio'];
+const globalFile = (f, name) => path.join(f.home, '.agents', 'skills', name, 'SKILL.md');
+const skillStatus = (rows, name) => rows.find(row => row.name === name).status;
+
+test('global skill discovery is read-only and invalid selections fail before installation', async t => {
+  const f = fixture(t);
+  const api = handlers(f.host);
+  const catalog = [...bundledSkills, ...nativeSkills, ...optionalSkills];
+  assert.deepEqual(api['skill.status'](), catalog.map(name => ({
+    name, status: 'missing', native: nativeSkills.includes(name), optional: optionalSkills.includes(name),
+  })));
+  for (const names of [null, [], 'drawio', [null], ['drawio', 'orca-cli', '../pr'], ['swarm'], ['--force']]) {
+    await assert.rejects(() => api['skill.install']({names}));
+  }
+  assert.deepEqual(f.calls, []);
+  assert.deepEqual(fs.readdirSync(f.home), []);
+});
+
+test('bundled skills install in isolation without a CLI and preserve local edits on reapply', async t => {
   const f = fixture(t);
   const install = handlers(f.host)['skill.install'];
-  const file = path.join(f.home, '.agents','skills','structural-search','SKILL.md');
-  assert.equal(install(), 'installed');
-  assert.equal(install(), 'installed');
+  const names = [...bundledSkills, ...optionalSkills];
+  const first = await install({names: bundledSkills});
+  assert.deepEqual(first.errors, []);
   assert.deepEqual(fs.readdirSync(f.home), ['.agents']);
-  assert.deepEqual(fs.readdirSync(path.dirname(path.dirname(file))), ['structural-search']);
-  assert.equal(read(file), read(new URL('./skills/structural-search/SKILL.md',import.meta.url)));
-  fs.writeFileSync(file, 'mine');
-  assert.equal(install(), 'custom');
-  assert.equal(read(file), 'mine');
+  const dir = path.join(f.home, '.agents', 'skills');
+  assert.deepEqual(fs.readdirSync(dir).sort(), [...bundledSkills].sort());
+  const all = await install({names});
+  assert.deepEqual(all.errors, []);
+  assert.deepEqual(fs.readdirSync(dir).sort(), [...names].sort());
+  for (const name of names) {
+    const text = read(globalFile(f, name));
+    assert.equal(text, read(new URL('./skills/' + name + '/SKILL.md', import.meta.url)));
+    assert.ok(text.replaceAll('\r\n', '\n').startsWith('---\nname: ' + name + '\ndescription: '));
+    assert.equal(skillStatus(all.skills, name), 'installed');
+  }
+  assert.deepEqual(await install({names}), all);
+  fs.writeFileSync(globalFile(f, 'structural-search'), 'mine');
+  const again = await install({names});
+  assert.equal(skillStatus(again.skills, 'structural-search'), 'custom');
+  assert.equal(read(globalFile(f, 'structural-search')), 'mine');
   assert.deepEqual(f.calls, []);
+});
+
+test('native installation verifies actual files, reports partial success and retries only missing guides', async t => {
+  const f = fixture(t);
+  const {signal} = new AbortController();
+  const api = handlers({...f.host, call(args, received) {
+    f.calls.push({args, received});
+    const name = field(args, 'skill');
+    const file = globalFile(f, name);
+    fs.mkdirSync(path.dirname(file), {recursive: true});
+    fs.writeFileSync(file, '---\r\nname: ' + name + '\r\n---\r\nOrca guide');
+    return {ok: true}; // Even a successful CLI call can leave a selected file missing.
+  }});
+  const install = () => api['skill.install']({names: nativeSkills}, {signal});
+  const first = await install();
+  assert.equal(skillStatus(first.skills, 'orca-cli'), 'installed');
+  assert.equal(skillStatus(first.skills, 'orchestration'), 'missing');
+  assert.match(first.errors.join('\n'), /orchestration/);
+  const complete = await install();
+  assert.deepEqual(complete.errors, []);
+  assert.ok(nativeSkills.every(name => skillStatus(complete.skills, name) === 'installed'));
+  assert.deepEqual(await install(), complete);
+  fs.writeFileSync(globalFile(f, 'orca-cli'), 'my version');
+  assert.equal(skillStatus((await install()).skills, 'orca-cli'), 'custom');
+  assert.equal(read(globalFile(f, 'orca-cli')), 'my version');
+  assert.deepEqual(f.calls.map(c => c.args), [
+    ['skills', 'install', '--skill', 'orca-cli', '--skill', 'orchestration', '--agent', 'universal'],
+    ['skills', 'install', '--skill', 'orchestration', '--agent', 'universal'],
+  ]);
+  assert.ok(f.calls.every(c => c.received === signal));
+  assert.deepEqual(fs.readdirSync(f.home), ['.agents']);
+});
+
+test('native CLI failures preserve the successful bundled selection and surface the missing guide', async t => {
+  const f = fixture(t);
+  const api = handlers({...f.host, call(args) { f.calls.push(args); throw Error('ENOENT'); }});
+  const result = await api['skill.install']({names: ['project-memory', 'orca-cli']});
+  assert.deepEqual(f.calls, [['skills', 'install', '--skill', 'orca-cli', '--agent', 'universal']]);
+  assert.equal(skillStatus(result.skills, 'project-memory'), 'installed');
+  assert.equal(skillStatus(result.skills, 'orca-cli'), 'missing');
+  assert.match(result.errors.join('\n'), /ENOENT/);
+  assert.deepEqual(api['skill.status'](), result.skills);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), result);
+});
+
+test('linked global directories and hardlinked files block both direct and native installs', async t => {
+  const f = fixture(t);
+  const api = handlers(f.host);
   const outside = temp(t);
-  fs.rmSync(path.join(f.home,'.agents'),{recursive:true});
-  fs.symlinkSync(outside, path.join(f.home,'.agents'), 'junction');
-  assert.throws(install, /real directory/);
+  const names = ['project-memory', 'orca-cli'];
+  const parent = path.join(f.home, '.agents');
+  fs.symlinkSync(outside, parent, 'junction');
+  const blocked = await api['skill.install']({names});
+  assert.ok(names.every(name => skillStatus(blocked.skills, name) === 'blocked'));
+  assert.ok(names.every(name => blocked.errors.some(error => error.includes(name))));
   assert.deepEqual(fs.readdirSync(outside), []);
+  fs.unlinkSync(parent);
+  const target = path.join(outside, 'private');
+  fs.writeFileSync(target, 'private');
+  for (const name of names) {
+    fs.mkdirSync(path.dirname(globalFile(f, name)), {recursive: true});
+    fs.linkSync(target, globalFile(f, name));
+  }
+  const result = await api['skill.install']({names: [...names, 'drawio']});
+  assert.ok(names.every(name => skillStatus(result.skills, name) === 'blocked'));
+  assert.equal(skillStatus(result.skills, 'drawio'), 'installed');
+  assert.equal(read(target), 'private');
+  assert.deepEqual(f.calls, []);
+});
+
+test('team export validates profile and role before writing and refuses linked template folders', t => {
+  const f = fixture(t);
+  const exportRole = handlers(f.host)['team.export'];
+  for (const [profile, name] of [['../work', 'TechLead'], ['home', 'Ops'], ['home', '../Product'], ['work', 'techlead']]) {
+    assert.throws(() => exportRole({profile, name}));
+  }
+  assert.deepEqual(fs.readdirSync(f.home), []);
+  const outside = temp(t);
+  const state = path.join(f.host.root, 'agents-setup-orca');
+  fs.mkdirSync(state, {recursive: true});
+  fs.symlinkSync(outside, path.join(state, 'templates'), 'junction');
+  assert.throws(() => exportRole({profile: 'work', name: 'Ops'}));
+  assert.deepEqual(fs.readdirSync(outside), []);
+  assert.deepEqual(f.calls, []);
+});
+
+test('export isolates a neutral template from private overrides and live bot files, ready for another profile', async t => {
+  const overrides = {profile: 'work', targets: {internal: 'run:private-chat'},
+    roles: {research: {agent: 'pi', model: 'local/private-model'}}};
+  const source = fixture(t, profile('work', overrides));
+  const name = 'TechLead';
+  source.add(name);
+  const state = path.join(source.host.root, 'agents-setup-orca');
+  fs.mkdirSync(state);
+  fs.writeFileSync(path.join(state, 'work.local.json'), JSON.stringify(overrides));
+  assert.deepEqual(await source.apply(), [{name, ok: true}]);
+  const live = read(source.files[name]);
+  assert.match(live, /private-chat/);
+  assert.match(live, /private-model/);
+  source.calls.length = 0;
+  const exportRole = handlers(source.host)['team.export'];
+  const first = exportRole({profile: 'work', name}).folder;
+  fs.writeFileSync(path.join(first, 'notes.txt'), 'extra file');
+  const {folder} = exportRole({profile: 'work', name});
+  assert.notEqual(first, folder);
+  assert.equal(path.dirname(path.dirname(folder)), path.join(state, 'templates'));
+  assert.equal(path.basename(folder), name);
+  assert.deepEqual(fs.readdirSync(folder), ['SOUL.md']);
+  const template = read(path.join(folder, 'SOUL.md'));
+  assert.ok(template.startsWith('# TechLead\n\n' + team(work)[0].purpose + '\n'));
+  assert.doesNotMatch(template, /private|run:|litellm|--model|skills\//);
+  assert.equal(read(source.files[name]), live);
+  assert.deepEqual(source.calls, []);
+
+  const dest = fixture(t, home);
+  dest.add(name, template);
+  assert.equal((await dest.status()).bots[0].status, 'ready');
+  assert.deepEqual(await dest.apply(), [{name, ok: true}]);
+  assert.equal(read(dest.files[name]), team(home)[0].soul);
+  assert.equal((await dest.status()).bots[0].status, 'installed');
+  assert.deepEqual(await dest.apply({models: false}), [{name, ok: true}]);
+  assert.equal(read(localFile(dest, name, 'MEMORY.md')), 'private');
 });
 
 test('Windows, Linux and macOS standard profiles and isolated profiles never cross', () => {
@@ -280,6 +432,8 @@ test('parallel starts use the same local Item and base in separate worktrees', (
     assert.equal(field(args, 'model'), work.roles['builder-medium'].model);
     assert.match(spec, /Never delegate/);
     assert.match(spec, /Never initialize or change project memory/);
+    assert.match(spec, /Never call start_session/);
+    assert.match(spec, /precheck_files\(file_paths=paths, project=root\)/);
   }
   assert.match(jobs[2].spec, /Read-only/);
 });
@@ -358,7 +512,7 @@ test('exit code zero can mean a worker may already be live or a receipt is incom
 });
 
 const packs = {
-  TechLead: ['onboard', 'decompose', 'swarm', 'chase', 'digest', 'correct', 'reflect'],
+  TechLead: ['onboard', 'design-debate', 'decompose', 'swarm', 'chase', 'digest', 'pr', 'correct', 'reflect', 'retro'],
   Product: ['grill-me', 'write-a-prd', 'prd-to-issues'],
   Research: ['deep-research'],
   Reviewer: ['review-diff', 'code-review', 'blast-radius', 'interrogate', 'verify-this'],
@@ -376,7 +530,7 @@ test('every bot receives only its own referenced procedures and the preview show
     assert.ok((await f.apply()).every(r => r.ok));
     assert.equal(fs.existsSync(path.join(f.home, '.agents')), false);
     const names = bots.flatMap(b => b.skills);
-    assert.equal(new Set(names).size, config === home ? 18 : 20);
+    assert.equal(new Set(names).size, config === home ? 21 : 23);
     assert.deepEqual(names.filter((s, i) => names.indexOf(s) !== i), ['blast-radius']);
     for (const {name, files, skills, soul} of bots) {
       assert.deepEqual(skills, packs[name]);
