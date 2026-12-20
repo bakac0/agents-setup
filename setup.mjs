@@ -7,13 +7,13 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
 
 import {cli, launchArgs, profile, team} from './lib/team.mjs';
-import {syncSoul} from './lib/sync.mjs';
+import {planSync} from './lib/sync.mjs';
 
 const usage = `node setup.mjs home|work [--apply | --offer] [--adopt NAME]
 node setup.mjs home|work [--skill] [--context7] [--serena] [--apply]
 
 Default: offline preview. --offer proposes missing bots in a private Orca bot chat.
---apply sets models and instructions on existing local bots. --adopt targets one edited bot.
+--apply sets models, SOUL and role skills on existing local bots. --adopt only replaces the named bot's edited SOUL.
 Tool flags select tools only. --skill installs Structural Search.`;
 
 const stat = file => fs.lstatSync(file, {throwIfNoEntry: false});
@@ -113,7 +113,7 @@ export function main(args, {home = os.homedir(), exec = run, call = orca, log = 
   const selected = team(config).filter(bot => !opts.adopt || bot.name === opts.adopt);
   if (!selected.length) throw Error('Unknown bot: ' + opts.adopt);
   if (!opts.apply && !opts.offer) {
-    for (const bot of selected) log(bot.name + ' ' + launchArgs(bot.route).join(' '));
+    for (const bot of selected) log(bot.name + ' ' + launchArgs(bot.route).join(' ') + ' · ' + bot.skills.join(', '));
     for (const [role, route] of Object.entries(config.roles)) log('  ' + role + ' ' + launchArgs(route).join(' '));
     log('Создай TechLead в Orca. Вставь следующие две строки в его личный чат:');
     log('Предложи недостающих ботов команды. Выполни один раз с этими аргументами, без изменения других настроек.');
@@ -138,8 +138,7 @@ export function main(args, {home = os.homedir(), exec = run, call = orca, log = 
     if (existing.agent !== bot.route.agent) throw Error('Check profile and agent for ' + bot.name);
     if (opts.offer) continue;
     const job = {...bot, id: existing.id, botsRoot: path.join(home, '.orca', 'bots'), adopt: !!opts.adopt};
-    syncSoul(job); // Validate the entire selected team before changing the first bot.
-    jobs.push(job);
+    jobs.push({...job, apply: planSync(job)});
   }
 
   if (opts.offer) {
@@ -159,8 +158,7 @@ export function main(args, {home = os.homedir(), exec = run, call = orca, log = 
     if (!job.route.effort) flags.push('--effort', 'default');
     const {bot} = call(['bot', 'set', '--bot', job.id, ...flags]);
     if (bot?.id !== job.id) throw Error('Check the model update for ' + job.name);
-    const result = syncSoul({...job, apply: true});
-    log([job.name, result.status, result.backup].filter(Boolean).join(' '));
+    log(job.name + ' ' + job.apply());
   }
 }
 

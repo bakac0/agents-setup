@@ -4,7 +4,15 @@ import path from 'node:path';
 import {execFile} from 'node:child_process';
 import {parseArgs, promisify} from 'node:util';
 import {pathToFileURL} from 'node:url';
-import {builders, cli, launchArgs, profile} from './team.mjs';
+
+// On Linux the executable called "orca" outside the app can be a screen reader.
+export const cli = process.env.ORCA_CLI_COMMAND ||
+  ({linux: 'orca-ide', win32: 'orca.exe'}[process.platform] ?? 'orca');
+export const builders = ['builder-simple', 'builder-medium', 'builder-hard'];
+
+export function launchArgs({agent, model, effort}) {
+  return ['--agent', agent, '--model', model, ...(effort ? ['--effort', effort] : [])];
+}
 
 const execute = promisify(execFile);
 const text = s => typeof s === 'string' && s.trim() && !s.includes('\0');
@@ -57,7 +65,7 @@ export function prepare(stack, plan) {
       claims.push(...owned);
     }
     const route = stack.roles[role];
-    if (!route.model) fail('Swarm requires explicit worker models');
+    if (!route?.model || !route.agent) fail('Swarm requires explicit worker models');
     if (['opencode', 'opencode2'].includes(route.agent)) fail('This client requires an existing worktree for model selection');
     const spec = [
       'Leaf worker. Never delegate, launch Orca workers or use native subagents.',
@@ -116,13 +124,16 @@ const json = file => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/,
 export async function main(args) {
   const str = {type: 'string'};
   const {values, tokens} = parseArgs({args, tokens: true, options: {
-    profile: str, plan: str, start: {type: 'boolean'},
+    plan: str, start: {type: 'boolean'},
   }});
   if (!values.plan || new Set(tokens.map(t => t.name)).size !== tokens.length) {
-    fail('node lib/swarm.mjs --profile home|work --plan FILE [--start]');
+    fail('node skills/swarm/scripts/swarm.mjs --plan FILE [--start]');
   }
   const plan = fs.realpathSync(values.plan);
-  const stack = profile(values.profile);
+  // The installer writes only this bot's five eligible routes next to the script.
+  const routes = new URL('./routes.json', import.meta.url);
+  if (!fs.existsSync(routes)) fail('Run the installed copy from TechLead after setup --apply');
+  const stack = json(routes);
   const definition = json(plan);
   const jobs = prepare(stack, definition);
   if (values.start && /^0+$/.test(definition.base)) fail('Replace the preview base with a verified local commit');

@@ -3,9 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {test} from 'node:test';
+import {createHash} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {main} from './setup.mjs';
 import {profile, team} from './lib/team.mjs';
-import {prepare, launch} from './lib/swarm.mjs';
+import {prepare, launch} from './bots/TechLead/skills/swarm/scripts/swarm.mjs';
 
 const home = profile('home', {});
 const work = profile('work', {});
@@ -27,7 +30,7 @@ test('profiles isolate teams and expose only the assigned worker routes', () => 
       assert.ok(purpose.length < 200 && soul.startsWith('# ' + name + '\n\n' + purpose));
       assert.match(soul, /--status needs-you/);
       assert.match(soul, /No native subagents/);
-      assert.equal(soul.includes('swarm.mjs'), name === 'TechLead');
+      assert.equal(soul.includes('skills/swarm/SKILL.md'), name === 'TechLead');
       assert.equal(soul.includes('builder-medium'), name === 'TechLead');
       if (config === home) assert.doesNotMatch(soul, /litellm|Ops\b/);
     }
@@ -280,4 +283,111 @@ test('exit code zero can mean a worker may already be live or a receipt is incom
   }));
   assert.deepEqual(out.map(r => r.check), ['wait-no-resend', 'wait-no-resend', 'reconcile']);
   assert.equal(out[1].receipt.result.next, 'wait');
+});
+
+const packs = {
+  TechLead: ['onboard', 'decompose', 'swarm', 'chase', 'digest'],
+  Product: ['grill-me', 'write-a-prd', 'prd-to-issues'],
+  Research: ['deep-research'],
+  Reviewer: ['review-diff', 'code-review'],
+  Architect: ['architecture-review', 'write-adr'],
+  Ops: ['ci-investigation', 'release-management'],
+};
+const localFile = (f, name, file) => path.join(path.dirname(f.files[name]), file);
+
+test('every bot receives only its own referenced procedures and the preview shows the same set', t => {
+  for (const config of [home, work]) {
+    const f = fixture(t, config);
+    const bots = team(config);
+    for (const {name} of bots) f.add(name);
+    main([config.name], f);
+    main([config.name, '--apply'], f);
+    assert.equal(fs.existsSync(path.join(f.home, '.agents')), false);
+    assert.equal(bots.flatMap(b => b.skills).length, config === home ? 13 : 15);
+    for (const {name, files, skills, soul} of bots) {
+      assert.deepEqual(skills, packs[name]);
+      assert.ok(f.lines.some(line => line.startsWith(name + ' ') && line.endsWith(skills.join(', '))));
+      const expected = [...skills].sort();
+      assert.deepEqual(fs.readdirSync(new URL('./bots/' + name + '/skills/', import.meta.url)).sort(), expected);
+      assert.deepEqual(fs.readdirSync(localFile(f, name, 'skills')).sort(), expected);
+      for (const [file, text] of Object.entries({...files, 'SOUL.md': soul})) {
+        assert.equal(read(localFile(f, name, file)), text);
+        assert.ok(!text.includes(fileURLToPath(new URL('.', import.meta.url))));
+        for (const [ref] of text.matchAll(/skills\/[\w-]+\/SKILL\.md/g)) assert.ok(files[ref], name + ' missing ' + ref);
+      }
+    }
+  }
+});
+
+test('upgrades a managed pre-pack SOUL using its old receipt and keeps unrelated skills', t => {
+  const f = fixture(t);
+  const old = 'Earlier managed instructions';
+  f.add('TechLead', old);
+  const hash = data => createHash('sha256').update(data).digest('hex');
+  const key = hash(JSON.stringify(['bot-TechLead', 'TechLead', f.files.TechLead]));
+  const state = path.join(f.home, '.orca', 'agents-setup-orca');
+  fs.mkdirSync(state);
+  const receipt = path.join(state, key + '.sha256');
+  fs.writeFileSync(receipt, hash(old));
+  const custom = localFile(f, 'TechLead', 'skills/private/SKILL.md');
+  fs.mkdirSync(path.dirname(custom), {recursive: true});
+  fs.writeFileSync(custom, 'private');
+  main(['home', '--apply'], f);
+  assert.equal(read(custom), 'private');
+  assert.equal(read(receipt), hash(team(home)[0].soul));
+  assert.equal(read(path.join(state, fs.readdirSync(state).find(p => p.endsWith('.bak')))), old);
+  assert.ok(fs.existsSync(localFile(f, 'TechLead', 'skills/swarm/scripts/routes.json')));
+});
+
+test('preserve both a pre-existing skill and later local edits even with --adopt', t => {
+  const f = fixture(t);
+  f.add('TechLead');
+  f.add('Reviewer');
+  const review = localFile(f, 'Reviewer', 'skills/review-diff/SKILL.md');
+  fs.mkdirSync(path.dirname(review), {recursive: true});
+  fs.writeFileSync(review, 'mine');
+  const apply = (...args) => main(['home', '--apply', ...args], f);
+  assert.throws(() => apply(), /Preserving local skill file/);
+  assert.equal(read(review), 'mine');
+  assert.ok(!fs.existsSync(localFile(f, 'TechLead', 'skills')));
+  assert.ok(f.calls.every(args => args[1] === 'list'));
+  fs.unlinkSync(review);
+  apply();
+  f.calls.length = 0;
+  fs.appendFileSync(review, 'manual edit');
+  assert.throws(() => apply('--adopt', 'Reviewer'), /Preserving local skill file/);
+  assert.ok(read(review).endsWith('manual edit'));
+  assert.ok(f.calls.every(args => args[1] === 'list'));
+});
+
+test('reject a linked skills directory before modifying models or writing files', t => {
+  const f = fixture(t);
+  f.add('Product');
+  const outside = temp(t);
+  fs.symlinkSync(outside, localFile(f, 'Product', 'skills'), 'junction');
+  assert.throws(() => main(['home', '--apply'], f), /real directory/);
+  assert.ok(f.calls.every(args => args[1] === 'list'));
+  assert.deepEqual(fs.readdirSync(outside), []);
+});
+
+test('installed Swarm previews the documented example using only the local profile routes', t => {
+  for (const config of [home, work]) {
+    const f = fixture(t, config);
+    f.add('TechLead');
+    main([config.name, '--apply'], f);
+    const dir = localFile(f, 'TechLead', 'skills/swarm');
+    const stack = JSON.parse(read(path.join(dir, 'scripts', 'routes.json')));
+    assert.equal(stack.profile, config.name);
+    assert.deepEqual(Object.keys(stack.roles).sort(), ['builder-hard', 'builder-medium', 'builder-simple', 'research', 'tester']);
+    const example = JSON.parse(read(path.join(dir, 'SKILL.md')).match(/^\{"item":17.+$/m)[0]);
+    example.base = plan().base;
+    const file = path.join(f.home, 'example plan.json');
+    fs.writeFileSync(file, JSON.stringify(example));
+    const result = spawnSync(process.execPath, ['skills/swarm/scripts/swarm.mjs', '--plan', file], {
+      cwd: path.dirname(f.files.TechLead), encoding: 'utf8', env: {...process.env, ORCA_CLI_COMMAND: 'missing-orca'},
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), prepare(config, example));
+    assert.ok(!fs.existsSync(file + '.receipts'));
+  }
 });
