@@ -1,25 +1,36 @@
-# Orca team for home and work
+# Команда Orca
 
-Talk to **TechLead** about delivery or **Product** about scope. A small fix gets one worker. Independent parts can run concurrently in isolated Orca worktrees. For a comparison you can ask for two competing solutions. One owner collects the evidence, arranges review and replies in the original conversation. Open **Needs you** for actions only you can take.
+[Дом](profiles/home.json) — Codex по подписке. [Работа](profiles/work.json) — Pi через LiteLLM. Основные задачи выполняет DeepSeek, сложные изменения — Qwen, ревью — Kimi. Нужны Git, Node.js 22.20+ и запущенная Orca с включённым CLI. Установка npm-пакетов для настройки не требуется.
 
-[Setup in Russian](docs/orca.md) · [Parallel work and pstack comparison](docs/swarm.md) · [Optional MCP and skills](docs/tools.md)
+## Запуск
 
-| Profile | Bots | Worker routing |
-|---|---|---|
-| [Home](profiles/home.json) | TechLead, Product, Research, Reviewer, Architect | Codex subscription with separate model and reasoning effort |
-| [Work](profiles/work.json) | Same five plus Ops | Pi with LiteLLM. DeepSeek by default, Qwen for harder work and Kimi for review |
+1. Выбери один профиль на этой машине. В командах ниже замени `home` на `work` для работы. Проверь доступные модели в клиенте. Для Pi заранее настрой провайдер `litellm` в [models.json](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/models.md) со своим адресом и `"apiKey": "$LITELLM_API_KEY"`.
+2. Из корня репозитория запусти `node setup.mjs home`. Предпросмотр покажет модели и текст для чата. Он ничего не меняет.
+3. В [Orca](https://orca.dev/docs/bots) создай локального `TechLead` через **Bots → + → New bot → Start from scratch**. Оставь описание пустым, выбери клиента и модель из предпросмотра. Отправь последние две строки вывода в личный чат TechLead. Он вызовет `--offer` для недостающих ботов. Нажми **Create bot** на нужных карточках. Для работы только с TechLead пропусти предложения.
+4. После первого ответа ботов выполни в обычном терминале `node setup.mjs home --apply`. Команда задаёт модели и записывает SOUL.md существующим ботам профиля. Открой новые чаты. В **Settings → Orchestration** выбери **Nested worker depth = 1**. Встроенные сабагенты клиента ограничиваются отдельно.
 
-## Start small
+## Ежедневная работа
 
-Use Node 22.20+ or 24, Git, Orca Desktop with its CLI, and the signed-in client on that host. No npm dependencies, required third-party plugin, native subagents or external scheduler. Model availability and billing depend on the local setup.
+Начни с TechLead. Product уточняет задачу, Architect проверяет решения, Research ищет источники, Reviewer проверяет изменения. На работе Ops следит за CI по запросу. Все [инструкции ботов](bots.md) собраны в одном файле. Для личных задач включи **Settings → Experimental → Activity Center** и открой [Activity → Needs you](https://orca.dev/docs/activity).
 
-1. Choose one profile on this machine. Check `node bin/orca.mjs preview --profile home`. At work use `work` and configure the provider first. Export a portable kit with `node bin/orca.mjs build --profile work --out work-kit`.
-2. In Orca create a local bot named `TechLead` using the suggested agent and model. Leave its purpose blank. Create the remaining bots by exact name when needed. Set **Nested worker depth** to 1 in Orchestration settings. Limit native delegation separately in your client.
-3. Preview `node bin/orca.mjs sync --profile home --bot TechLead`. Repeat with `--apply`. Once all bots exist replace `--bot TechLead` with `--all`. Sync updates SOUL.md with backups. It does not create accounts, install dependencies, change models or run agents.
-4. Start a new chat. Use `node bin/orca.mjs inbox` for a local read-only list of personal decisions. Check `node bin/swarm.mjs --profile home --plan docs/swarm.example.json` for an offline preview of three assignments. TechLead handles actual launches inside Orca.
+Простую правку получает один исполнитель. Для независимых частей TechLead может запустить до трёх сессий на одной карточке, из них до двух авторов в отдельных worktree. Сравнение двух вариантов по общим критериям запускается по запросу. Вот пример запроса.
 
-The previous OpenCode installer and global dispatcher have been retired. Check [migration](docs/orca.md) before reusing a managed Codex installation. Existing agents, MCP registrations and skill folders on disk are preserved. Optional setup is selective via `node bin/tools.mjs --help`.
+> Добавь экспорт CSV. Раздели API и интерфейс между двумя исполнителями, затем собери изменения и проверь общий результат. Покажи замечания Reviewer. Ничего не публикуй.
 
-## Verify
+## Инструменты по выбору
 
-Run `npm test` and `npm run lint`. The suite uses temporary files and simulated clients. Live provider access, costs, client permissions and end-to-end wake behavior must be checked on the actual machines. Instructions express expected behavior. Enforce access and spending limits in the clients and gateway.
+С флагами инструментов команда меняет только выбранные инструменты. Без `--apply` доступен предпросмотр.
+
+```sh
+node setup.mjs home --skill --apply
+node setup.mjs work --context7 --serena --apply
+```
+
+- `--skill` устанавливает [Structural Search](skills/structural-search/SKILL.md) в `~/.agents/skills/` для обоих клиентов. Для поиска нужен [ast-grep](https://ast-grep.github.io/guide/quick-start.html).
+- `--context7` подключает документацию через OAuth. `--serena` регистрирует уже установленный `serena` с `--project-from-cwd`. Для Pi нужен клиент со встроенной поддержкой MCP. Существующие регистрации и каталоги скиллов сохраняются.
+
+## Обновление
+
+После изменения профиля, инструкций или пути к репозиторию повтори `--apply`. Скрипт проверяет ID, имя и клиент, сохраняет резервные копии SOUL.md в `~/.orca/agents-setup-orca/` и останавливается при ручных правках. Для замены только проверенного файла используй `node setup.mjs home --adopt TechLead --apply`. Модели восстанавливаются через Orca. При ошибке уже применённые настройки остаются.
+
+Для локальной привязки чата создай `profiles/work.local.json` с `{"profile":"work","targets":{"demo":"orca_session_id:REPLACE"}}`. Замени адрес на настоящий. Так же можно переопределять отдельные записи `bots` и `roles`, задавая клиент и модель целиком. Эти файлы игнорируются Git. Проверки репозитория запускаются командой `node --test`.

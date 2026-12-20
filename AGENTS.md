@@ -1,10 +1,5 @@
-# agents-setup repository instructions
+# agents-setup
 
-Orca bot instructions live in `myagents/orca/`. This file contains only policy local to the agents-setup checkout.
-
-## Artifacts
-
-This checkout keeps no agent-maintained project memory layer.
-Do not create `.projectmem/`, do not migrate existing work into it, and do not
-invent artifact directories. Durable project documentation belongs in the
-project's own `docs/`; temporary scratch files stay outside version control.
+Keep setup instructions in README.md and bot behavior in bots.md. Run `node --test` before publishing.
+Do not create .projectmem/ or other working memory in this checkout. Keep temporary files outside Git.
+Use docs/ for any future standalone project documentation.
