@@ -5,193 +5,642 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WRK Team</title>
 <style>
-  :root { color-scheme:light dark; --line:var(--orca-border,#8884); --sub:var(--orca-muted-foreground,color-mix(in srgb,CanvasText 68%,Canvas));
-    --fill:var(--orca-muted,#8882); --accent:var(--orca-primary,#335ed8); --error:var(--orca-destructive,#df7045) }
+  :root {
+    color-scheme: light dark;
+    --bg:var(--orca-background,Canvas); --fg:var(--orca-foreground,CanvasText);
+    --sub:var(--orca-muted-foreground,color-mix(in srgb,var(--fg) 70%,var(--bg)));
+    --fill:var(--orca-muted,color-mix(in srgb,var(--fg) 6%,var(--bg)));
+    --line:var(--orca-border,color-mix(in srgb,var(--fg) 15%,var(--bg)));
+    --primary:var(--orca-primary,light-dark(#384dcd,#aebcff));
+    --on:var(--orca-primary-foreground,var(--bg)); --good:light-dark(#087760,#60d5af);
+    --warn:light-dark(#a55210,#ffbb73);
+  }
   html.light { color-scheme:light } html.dark { color-scheme:dark }
   * { box-sizing:border-box }
-  body { margin:0 auto; max-width:540px; padding:14px; background:var(--orca-background,Canvas);
-    color:var(--orca-foreground,CanvasText); font:13px/1.45 var(--orca-font-sans,system-ui); overflow-wrap:anywhere }
-  h1,h2,p { margin:0 } h1 { font-size:17px; letter-spacing:-.03em } h2 { font-size:13px; font-weight:650 }
-  header,.row,nav,label { display:flex; align-items:center; gap:8px }
-  header,.row { justify-content:space-between }
-  section { margin-top:17px } p,small { font-size:12px; color:var(--sub); display:block }
-  p { margin:5px 0 } p:empty,[hidden] { display:none !important }
-  button,textarea { font:inherit; color:inherit; border:1px solid var(--line); background:transparent; border-radius:7px; padding:6px 10px }
-  button,summary,input,label { cursor:pointer } button { font-weight:550; font-size:12px }
-  button:hover { background:var(--fill) } button:disabled { opacity:.55; cursor:default }
-  nav { padding:3px; border-radius:9px; gap:3px; background:var(--fill); margin:12px 0 }
-  nav button { flex:1; border-color:transparent }
-  nav [aria-pressed=true] { border-color:var(--line); background:var(--orca-background,Canvas); box-shadow:0 1px 3px #0001 }
-  nav small { font-size:11px; font-weight:400 }
-  .callout { padding:10px 12px; border:1px solid var(--line); border-radius:9px }
-  .callout p:first-child { margin-top:0 } .callout p:last-child { margin-bottom:0 }
-  .primary { width:100%; background:var(--accent); color:var(--orca-primary-foreground,white); border-color:transparent; padding:8px }
-  .primary:hover { background:var(--accent); filter:brightness(1.1) }
-  textarea { width:100%; resize:vertical; margin:4px 0; font-size:12px }
-  .warning { color:var(--error) }
-  #notice { white-space:pre-line; margin:10px 0; color:inherit }
-  #notice.warning { color:var(--error) }
-  #how { color:inherit }
-  label:has(input:checked) strong { color:var(--accent) }
-  #roles { margin:6px 0 10px }
-  article { padding:9px 0; border-bottom:1px solid var(--line) }
-  label { font-size:12px; flex-wrap:wrap; gap:5px }
-  input { margin:0 3px 0 0; accent-color:var(--accent) }
-  strong { font-size:13px }
-  label small { margin-left:auto; font-size:11px }
-  details { margin:3px 0 0 21px; font-size:12px; color:var(--sub) }
-  details p { margin-bottom:0 } summary:hover { color:var(--orca-foreground,CanvasText) }
-  #modelsRow { margin-bottom:10px }
-  #tools { padding-top:13px; border-top:1px solid var(--line) }
-  #tools p { margin:6px 0 10px }
-  #roles p { margin:3px 0 0 21px }
+  body { margin:auto; max-width:620px; padding:0 14px 18px; background:var(--bg); color:var(--fg);
+    font:13px/1.45 var(--orca-font-sans,system-ui); overflow-wrap:anywhere }
+  [hidden],p:empty { display:none !important }
+  h1,h2,h3,p { margin:0 } h1 { font-size:16px; letter-spacing:-.03em } h2 { font-size:14px } h3 { font-size:13px }
+  p,small,summary { font-size:12px; color:var(--sub) }
+  p { margin:5px 0 } p:last-child { margin-bottom:0 }
+  code,textarea { font:12px/1.5 var(--orca-font-mono,monospace) }
+  button,select,input,textarea { color:inherit; font:inherit; border:1px solid var(--line); background:var(--bg); border-radius:7px; padding:6px 9px }
+  select,textarea,input[type=url] { width:100%; min-width:0; margin:5px 0; font-size:12px }
+  button { font-size:12px; font-weight:550; flex-shrink:0 }
+  button,select,summary,input[type=checkbox],label:has(input[type=checkbox]) { cursor:pointer }
+  button:hover { background:var(--fill) }
+  button:disabled { opacity:.5; cursor:default }
+  button:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-visible { outline:2px solid var(--primary); outline-offset:2px }
+  button.primary { background:var(--primary); color:var(--on); border-color:transparent }
+  .primary:enabled:hover { filter:brightness(1.1) }
+  .wide { display:block; width:100%; padding:8px; margin-top:9px }
+  .link { padding:3px 0; border:0; color:var(--primary); background:none }
+  .line,.between,label:has(input[type=checkbox]) { display:flex; align-items:center; gap:8px; min-width:0 }
+  .between { justify-content:space-between } .grow { flex:1; min-width:0 }
+  .wrap { flex-wrap:wrap } .muted { color:var(--sub) }
+  header { padding:13px 0 7px }
+  .icon { width:28px; height:28px; display:grid; place-items:center; padding:0; border:0; color:var(--sub) }
+  .logo { background:var(--primary); color:var(--on); padding:4px; border-radius:7px; width:25px; height:25px }
+  nav { display:flex; gap:3px; border-bottom:1px solid var(--line); margin-bottom:14px }
+  nav button { flex:1; background:transparent; color:var(--sub); padding:8px 0; margin-bottom:-1px; border-radius:0; border:0; border-bottom:2px solid transparent }
+  nav button[aria-pressed=true] { border-color:var(--primary); color:var(--fg) }
+  .seg { display:flex; padding:3px; background:var(--fill); border-radius:9px; gap:3px; margin-bottom:13px }
+  .seg button { flex:1; background:none; border-color:transparent; color:var(--sub); padding:5px }
+  .seg small { display:block; font-size:11px; font-weight:400 }
+  .seg [aria-pressed=true] { color:var(--fg); background:var(--bg); border-color:var(--line); box-shadow:0 1px 3px #0001 }
+  .box { border:1px solid var(--line); padding:11px; border-radius:10px; margin:10px 0 }
+  .tint { background:color-mix(in srgb,var(--primary) 6%,var(--bg)); border-color:color-mix(in srgb,var(--primary) 25%,var(--bg)) }
+  .tint p { color:inherit }
+  .head { margin:16px 0 5px }
+  article { padding:10px 0; border-bottom:1px solid var(--line) }
+  article:last-child { border-bottom:0 }
+  .tile { display:grid; place-items:center; height:29px; width:29px; border-radius:8px; flex:none;
+    color:light-dark(var(--dark),var(--light)); background:color-mix(in srgb,currentColor 12%,var(--bg)); font-size:11px; font-weight:700 }
+  .role small { display:block; font-size:11px }
+  .role summary { margin:5px 0 0 37px; font-size:11px }
+  .tag { font-size:11px; color:var(--sub); background:var(--fill); padding:2px 6px; border-radius:6px }
+  .good { color:var(--good) } .warn { color:var(--warn) }
+  input[type=checkbox] { width:15px; height:15px; margin:0; accent-color:var(--primary); flex:none }
+  label:has(input[type=checkbox]) { font-size:12px }
+  #install { margin-top:8px; padding-bottom:6px }
+  #invite { margin:10px 0 }
+  summary { padding:2px 0; cursor:pointer }
+  summary:hover { color:inherit }
+  .extra { border-top:1px solid var(--line); padding-top:9px; margin-top:11px }
+  .extra summary { color:inherit; font-weight:600 }
+  .options { display:flex; flex-wrap:wrap; gap:5px; margin:10px 0 }
+  .options button { padding:4px 7px; border-radius:20px; font-size:11px }
+  .options button[aria-pressed=true] { color:var(--on); background:var(--primary) }
+  #notice { position:sticky; top:4px; z-index:2; white-space:pre-line; background:var(--bg); box-shadow:0 3px 14px #0001 }
+  .question { white-space:pre-wrap; color:inherit }
+  #items h3 { margin-top:5px }
+  dialog { width:min(440px,93%); max-height:93vh; border:1px solid var(--line); border-radius:11px; background:var(--bg); color:var(--fg); padding:14px }
+  dialog::backdrop { background:#0006 }
+  dialog h3 { margin-top:13px }
+  .note { margin-top:10px }
+  #skills .tag { margin-left:6px }
+  @media(max-width:300px) { body { padding-inline:9px } nav button { font-size:11px } .line,.between { gap:5px } .role summary { margin-left:0 } }
 </style>
 </head>
 <body>
-<header><h1>WRK Team</h1><button id="refresh">Обновить</button></header>
-<nav aria-label="Профиль">
-  <button id="home">Home<small>Codex</small></button>
-  <button id="work">Work<small>Pi · LiteLLM</small></button>
+<header class="between">
+  <div class="line"><svg class="logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5l5 14 5-10 5 10 5-14"/><circle cx="12" cy="4" r="1" fill="currentColor"/></svg><h1>WRK Team</h1></div>
+  <div class="line"><small id="status" role="status"></small><button class="icon" id="refresh" title="Обновить" aria-label="Обновить"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2 7"/></svg></button></div>
+</header>
+<nav aria-label="Раздел">
+  <button data-tab="team" aria-pressed="true">Команда</button>
+  <button data-tab="skills">Скиллы</button>
+  <button data-tab="memory">MCP</button>
+  <button data-tab="activity">Задачи</button>
 </nav>
-<p id="notice" role="status">Проверяю локальных ботов…</p>
-<main hidden>
-  <p id="warning" class="warning"></p>
-  <div id="start" class="callout">
-    <h2 id="step"></h2>
-    <p id="how"></p>
-    <div id="invite">
-      <textarea id="prompt" readonly rows="4" aria-label="Запрос для личного чата" hidden></textarea>
-      <button id="copy" class="primary">Скопировать запрос</button>
-    </div>
+<div id="notice" class="box" role="status" hidden></div>
+<main>
+<section id="team">
+  <div class="seg" aria-label="Профиль">
+    <button id="home">Home<small>Codex</small></button>
+    <button id="work">Work<small>Pi · LiteLLM</small></button>
   </div>
-  <section>
-    <div class="row"><h2>Боты</h2><small id="count"></small></div>
-    <div id="roles"></div>
-    <div id="install">
-      <label id="modelsRow"><input type="checkbox" id="models">Назначить модели профиля</label>
-      <button id="apply" class="primary"></button>
-      <p>Применит SOUL.md и личные скиллы. Открой новые чаты после установки.</p>
-    </div>
-  </section>
-  <section id="tools">
-    <div class="row"><h2>Structural Search</h2><button id="skill">Установить</button></div>
-    <p id="skillState"></p>
-    <h2>MCP в Orca</h2>
-    <p>В Settings → MCP servers проверь ProjectMem (нужен uvx) и войди в Context7. В каждом боте включи Tools → Your MCP servers. Проверь доступ через /mcp.</p>
-  </section>
+  <p id="warning" class="warn"></p>
+  <div id="start"></div>
+  <div class="between head"><h2>Боты</h2><small id="count"></small></div>
+  <div id="roles"></div>
+  <div id="install" hidden>
+    <label id="modelsRow"><input type="checkbox" id="models" checked>Назначить модели профиля</label>
+    <button id="apply" class="wide primary">Применить роли</button>
+  </div>
+  <div id="invite" hidden>
+    <button class="wide" id="copy">Скопировать запрос для чата</button>
+    <p>Отправь его в личный чат любого локального бота. Подтверди нужные карточки Create bot.</p>
+  </div>
+  <div id="setupSkills"></div>
+  <details class="extra" id="discuss">
+    <summary>Дебаты с TechLead</summary>
+    <p>Architect, Reviewer и Research независимо оценят решение. TechLead сопоставит доводы.</p>
+    <textarea id="topic" rows="3" placeholder="Какую задачу обсудить?" aria-label="Тема дебатов"></textarea>
+    <button id="debate" class="wide">Скопировать для TechLead</button>
+  </details>
+  <details id="links" class="extra">
+    <summary>Ссылки на шаблоны Orca</summary>
+    <p>Вставь ссылки на чистые шаблоны из Share bot. Они сохраняются только в этой панели. Получивший ссылку сможет сделать копию.</p>
+    <div id="linkInputs"></div>
+    <button id="saveLinks" class="wide">Сохранить ссылки</button>
+  </details>
+</section>
+<section id="skills" hidden>
+  <h2>Общие скиллы</h2>
+  <p>Для всех профилей Codex и Pi в <code>~/.agents/skills</code> текущего пользователя. Существующие файлы сохраняются.</p>
+  <div class="between head"><h3>Основные</h3><small id="skillCount"></small></div>
+  <div id="core"></div>
+  <h3 class="head">По желанию</h3>
+  <div id="extras"></div>
+  <button id="global" class="primary wide">Установить выбранные</button>
+  <p>После установки открой новый чат. Личные скиллы каждой роли перечислены на вкладке «Команда».</p>
+</section>
+<section id="memory" hidden>
+  <h2>MCP в Orca</h2>
+  <p>Регистрация на этом компьютере. Подключение инструментов проверь в чате через <code>/mcp</code>.</p>
+  <div id="servers"></div>
+  <div class="box">
+    <h3>Доступ ботов</h3>
+    <p>В Settings → MCP servers войди в Context7. Для каждого бота включи Tools → Your MCP servers, если разрешаешь ему доступ ко всем доступным серверам хоста.</p>
+  </div>
+  <h2 class="head">Память проектов</h2>
+  <p>Только основные локальные репозитории Orca. При подключении появится <code>.projectmem/</code>, обновятся <code>.gitignore</code> и локальный реестр.</p>
+  <div id="repos"></div>
+</section>
+<section id="activity" hidden>
+  <div class="between"><h2>Задачи ботов</h2><small id="updated"></small></div>
+  <p>Все локальные боты. Чтобы ответить, открой карточку в Orca у указанного владельца.</p>
+  <div class="options" id="filters"></div>
+  <p class="warn" id="partial"></p>
+  <div id="items"></div>
+</section>
 </main>
+<dialog id="add">
+  <div class="between"><h2 id="addName"></h2><button id="close" class="icon" aria-label="Закрыть">✕</button></div>
+  <p id="purpose"></p>
+  <div id="how"></div>
+  <div id="dialogNote" role="status"></div>
+</dialog>
 <script>
-  const $ = id => document.getElementById(id);
-  const main = document.querySelector('main');
-  const request = (name, data) => window.orca.plugin.request(name, data, {timeoutMs: 120000});
-  const labels = {missing: 'Нет в Orca', ready: 'К установке', installed: 'Файлы готовы', edited: 'Свой SOUL.md', blocked: 'Проверь'};
-  const model = route => [route.model, route.effort].filter(Boolean).join(' · ');
-  const selected = () => [...$('roles').querySelectorAll('input:checked')].map(b =>
-    ({name:b.name, id:b.value, replace:b.dataset.replace || null}));
-  let view;
-  function notice(text, error = false) {
-    $('notice').textContent = text;
-    $('notice').classList.toggle('warning', error);
-  }
-  function updateButton() {
-    const n = selected().length;
-    $('apply').textContent = n ? 'Применить к выбранным (' + n + ')' : 'Выбери ботов';
-    $('apply').disabled = !n;
-  }
-  function add(parent, tag, text) {
-    const el = document.createElement(tag);
-    if (text) el.textContent = text;
-    parent.append(el);
-    return el;
-  }
-  function render(data) {
-    view = data;
-    const {profile, bots, prompt, warning, skill, skillError} = data;
-    const lead = bots.find(b => b.name === 'TechLead');
-    const first = !data.hasLocalBot;
-    const pending = bots.filter(b => b.status === 'ready');
-    const configure = pending.length > 0 && !first;
-    for (const id of ['home','work']) $(id).setAttribute('aria-pressed', id === profile);
-    $('warning').textContent = warning ? warning + ' Сверь папки вручную. Среди них могут быть удалённые боты. Выбери модель в Orca.' : '';
-    $('start').hidden = !prompt && !configure;
-    $('step').textContent = first ? 'Создай первого бота' : configure ? 'Сначала установи роли' : 'Добавь недостающих ботов';
-    $('how').textContent = first
-      ? 'Bots → + → New bot → Start from scratch. Имя TechLead, описание оставь пустым. Выбери ' +
-        lead.route.agent + ' · ' + model(lead.route) + '. Дождись приветствия и обнови список до первого сообщения.'
-      : configure ? 'Выбери ботов ниже и примени файлы до первого сообщения в их чатах.'
-      : 'Отправь запрос в новый личный чат ' + (lead.id ? 'TechLead' : 'любого локального бота') +
-        '. Подтверди нужные карточки Create bot. Дождись приветствий и обнови список до первого сообщения.';
-    $('invite').hidden = first || configure;
-    $('prompt').value = prompt;
-    $('prompt').hidden = true;
-    $('copy').textContent = 'Скопировать запрос';
-    $('roles').replaceChildren();
-    $('count').textContent = 'Файлы готовы · ' + bots.filter(b => b.status === 'installed').length + ' из ' + bots.length;
-    for (const b of bots) {
-      const row = add($('roles'), 'article');
-      const label = add(row, 'label');
-      const box = add(label, 'input');
-      Object.assign(box, {type:'checkbox', name:b.name, value:b.id || '', disabled:!b.id, checked:!warning && b.status === 'ready'});
-      if (b.review) box.dataset.replace = b.review;
-      add(label,'strong',b.name);
-      add(label,'small',labels[b.status]);
-      const details = add(row,'details');
-      add(details,'summary',model(b.route));
-      add(details,'p',b.skills.join(' · '));
-      if (b.folder) add(row,'p',b.folder);
-      if (b.review) add(row,'p','Выбор этого бота заменит твой SOUL.md с резервной копией.').className = 'warning';
-      if (b.issue) add(row,'p',b.issue).className = 'warning';
-    }
-    $('install').hidden = !bots.some(b => b.id);
-    $('modelsRow').hidden = Boolean(warning);
-    $('models').checked = !warning;
-    updateButton();
-    $('skill').hidden = skill !== 'missing';
-    $('skillState').textContent = skillError || ({missing:'Общий скилл для всех агентов в ~/.agents/skills.',
-      installed:'Установлен в ~/.agents/skills.',custom:'Найдена своя версия в ~/.agents/skills. Она сохранена.'})[skill];
-    main.hidden = false;
-  }
-  async function run(action, profile = view?.profile) {
-    document.body.inert = true;
-    notice('Проверяю…');
+'use strict';
+const $ = id => document.getElementById(id);
+const all = selector => [...document.querySelectorAll(selector)];
+const request = (name, data = {}) => window.orca.plugin.request(name, data, {timeoutMs:120000});
+const roles = {
+  TechLead: ['TL', 'Ведёт задачу от плана до проверки. Распределяет работу и собирает результат.', '#4f46b4','#b5b1ff'],
+  Product: ['P', 'Уточняет требования и формулирует критерии приёмки.', '#a44773','#f6aacf'],
+  Research: ['R', 'Проверяет предположения по источникам и измерениям.', '#096e6c','#74d6c3'],
+  Reviewer: ['RV', 'Ищет воспроизводимые дефекты и проверяет доказательства.', '#9a5516','#ffbd74'],
+  Architect: ['A', 'Сравнивает архитектурные решения и оценивает последствия.', '#235f9e','#90c7ff'],
+  Ops: ['O', 'Разбирает сбои CI, проверяет релизы и статус задач.', '#6b6721','#d1d374'],
+};
+const skills = {
+  'structural-search':'Поиск по структуре кода через ast-grep',
+  'project-memory':'История решений и проверок в ProjectMem',
+  'code-simplifier':'Упрощение кода с сохранением поведения',
+  'orca-cli':'Команды Orca для проектов и рабочих копий',
+  orchestration:'Запуск исполнителей, задачи и сообщения',
+  'better-writing':'Редактура текстов и сообщений',
+  'technical-writing':'Документация, инструкции и примеры',
+  drawio:'Редактируемые схемы для diagrams.net',
+};
+const states = {'needs-you':'Ждут тебя',running:'В работе',review:'Ревью',blocked:'Заблокировано',
+  waiting:'Ожидание',completed:'Готово',other:'Прочие'};
+// Sandboxed browser panels can have an opaque origin.
+const transient = new Map();
+const store = {
+  get(key) {
+    if (transient.has(key)) return transient.get(key);
+    try { return localStorage.getItem('wrk.' + key); } catch { return null; }
+  },
+  set(key, value) {
     try {
-      const result = await action?.();
-      render(await request('team.status', profile ? {profile} : {}));
-      try { localStorage.setItem('wrk.profile', view.profile); } catch {}
-      notice(result?.text || '', result?.error);
-    } catch (e) {
-      notice(e.message || String(e), true);
-    } finally { document.body.inert = false; }
+      localStorage.setItem('wrk.' + key, value);
+      transient.delete(key);
+      return true;
+    } catch { transient.set(key, value); return false; }
+  },
+};
+let profile = ['home','work'].includes(store.get('profile')) ? store.get('profile') : null;
+let view, current = 'team', activeFilter = 'all', watchUntil = 0, watching = '';
+let ticket = 0, writing = false, reading = false, lastActivity = null;
+const add = (parent, tag, text, cls) => {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (cls) node.className = cls;
+  parent.append(node);
+  return node;
+};
+const button = (parent, label, action, cls) => {
+  const node = add(parent,'button',label,cls);
+  node.onclick = action;
+  return node;
+};
+function notice(message = '', warning = false) {
+  const panel = $('add').open ? $('dialogNote') : $('notice');
+  panel.replaceChildren();
+  panel.hidden = !message;
+  panel.classList.toggle('warn',warning);
+  if (!message) return;
+  const row = add(panel,'div','','between');
+  add(row,'span',message,'grow');
+  button(row,'✕', () => { panel.hidden = true; },'icon').setAttribute('aria-label','Скрыть');
+}
+async function copy(text, message) {
+  try {
+    await navigator.clipboard.writeText(text);
+    notice(message);
+  } catch {
+    // Desktop frames may deny clipboard access. Keep the text selectable.
+    const host = $('add').open ? $('dialogNote') : $('notice');
+    notice('Выделенный текст можно скопировать вручную.');
+    const area = add(host,'textarea');
+    area.readOnly = true;
+    area.value = text;
+    area.rows = 4;
+    area.select();
+    try { if (document.execCommand('copy')) notice(message); } catch {}
   }
-  $('roles').onchange = updateButton;
-  $('refresh').onclick = () => run();
-  for (const id of ['home','work']) $(id).onclick = () => run(null, id);
-  $('copy').onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(view.prompt);
-      $('copy').textContent = 'Скопировано';
-    } catch {
-      $('prompt').hidden = false;
-      $('prompt').select();
-      $('copy').textContent = document.execCommand('copy') ? 'Скопировано' : 'Скопируй выделенный текст';
+}
+function watch(name) {
+  watching = name;
+  watchUntil = Date.now() + 180000;
+}
+
+async function change(action) {
+  if (writing) return;
+  ++ticket;
+  reading = false;
+  writing = true;
+  notice();
+  $('status').textContent = 'Применяю…';
+  document.body.inert = true;
+  $('add').inert = true;
+  try { await action(); }
+  catch (error) { notice(error.message || String(error), true); }
+  finally {
+    document.body.inert = false;
+    $('add').inert = false;
+    writing = false;
+    $('status').textContent = '';
+  }
+}
+
+async function refresh(quiet = false) {
+  if (writing || (quiet && reading)) return;
+  reading = true;
+  const seq = ++ticket;
+  if (!quiet) {
+    $('status').textContent = 'Проверяю…';
+    notice();
+    if (current === 'team') $('team').inert = true;
+  }
+  try {
+    if (current === 'team') {
+      const [data, common] = await Promise.all([
+        request('team.status', profile ? {profile} : {}), request('skill.status'),
+      ]);
+      if (seq !== ticket) return;
+      if (!quiet || JSON.stringify(data) !== JSON.stringify(view)) {
+        renderTeam(data, quiet);
+        if (watching && data.bots.some(b => b.name === watching && b.id)) {
+          $('add').close();
+          notice(watching + ' появился в Orca. Дождись приветствия и примени роль.');
+          watchUntil = 0;
+          watching = '';
+        }
+      }
+      showCommon(common);
+    } else if (current === 'skills') {
+      const data = await request('skill.status');
+      if (seq === ticket) renderSkills(data);
+    } else if (current === 'memory') {
+      const data = await request('memory.status');
+      if (seq === ticket) renderMemory(data);
+    } else {
+      const data = await request('activity.list');
+      if (seq !== ticket) return;
+      if (!quiet || JSON.stringify(lastActivity) !== JSON.stringify(data)) renderActivity(data);
+      $('updated').textContent = new Date().toLocaleTimeString('ru-RU');
     }
-  };
-  $('skill').onclick = () => run(async () => {
-    const result = await request('skill.install', {});
-    return {text:result === 'installed' ? 'Structural Search установлен.' : 'Существующий скилл сохранён.'};
-  });
-  $('apply').onclick = () => run(async () => {
-    const models = $('models').checked;
-    const results = await request('team.apply', {profile:view.profile, bots:selected(), manual:Boolean(view.warning), models});
-    const failed = results.filter(r => !r.ok);
-    const ok = results.filter(r => r.ok).map(r => r.name);
-    const lines = ok.length ? [ok.join(', ') + (models ? ' — файлы и модели применены.' : ' — файлы применены.')] : [];
-    for (const r of failed) lines.push(r.name + ' — ' + r.issue);
-    return {text:lines.join('\n'), error:failed.length > 0};
-  });
-  let profile;
-  try { profile = localStorage.getItem('wrk.profile'); } catch {}
-  run(null, ['home','work'].includes(profile) ? profile : undefined);
+  } catch (error) {
+    if (seq === ticket) {
+      if (current === 'team' && view) profile = view.profile;
+      if (current === 'activity') $('updated').textContent = 'Нет связи';
+      notice(error.message || String(error), true);
+    }
+  } finally {
+    if (seq === ticket) { reading = false; $('team').inert = false; $('status').textContent = ''; }
+  }
+}
+
+function switchTab(tab) {
+  current = tab;
+  for (const n of all('nav button')) n.setAttribute('aria-pressed',String(n.dataset.tab === tab));
+  for (const s of all('main > section')) s.hidden = s.id !== tab;
+  window.scrollTo(0,0);
+  refresh();
+}
+for (const n of all('nav button')) n.onclick = () => switchTab(n.dataset.tab);
+$('refresh').onclick = () => refresh();
+for (const key of ['home','work']) $(key).onclick = () => {
+  if (profile === key && view) return;
+  profile = key;
+  watchUntil = 0;
+  watching = '';
+  $('models').checked = true;
+  $('links').open = false;
+  $('discuss').open = false;
+  refresh();
+};
+
+// Accept only official bot share URLs. Do not fetch anything during discovery.
+function validLink(value) {
+  return /^https:\/\/(?:app\.orca\.dev|share\.orca\.dev|share\.onorca\.dev)\/bots\/share\/[\w-]{1,128}\/?$/.test(value);
+}
+function storedLinks() {
+  let obj;
+  try { obj = JSON.parse(store.get('shares')); } catch { return {}; }
+  return Object.fromEntries(Object.keys(roles).filter(name => validLink(obj?.[name])).map(name => [name,obj[name]]));
+}
+for (const name of Object.keys(roles)) {
+  const line = add($('linkInputs'),'label',name);
+  const input = add(line,'input');
+  input.type = 'url';
+  input.name = name;
+  input.value = storedLinks()[name] || '';
+  input.placeholder = 'https://share.orca.dev/bots/share/…';
+}
+$('saveLinks').onclick = () => {
+  const links = {};
+  for (const field of all('#linkInputs input')) {
+    if (!field.value.trim()) continue;
+    if (!validLink(field.value.trim())) {
+      field.focus();
+      return notice('Проверь ссылку Orca Share для ' + field.name + '.', true);
+    }
+    links[field.name] = field.value.trim();
+  }
+  const saved = store.set('shares', JSON.stringify(links));
+  $('links').open = false;
+  if (view) renderTeam(view,true);
+  notice(saved ? 'Ссылки сохранены.' : 'Ссылки доступны до перезагрузки панели.',!saved);
+};
+
+function route(row) {
+  const {agent,model,effort} = row.route;
+  return [agent,model,effort].filter(Boolean).join(' · ');
+}
+async function openShare(name) {
+  const link = storedLinks()[name];
+  if (!validLink(link)) return;
+  try {
+    const result = await window.orca.shell.openExternal(link);
+    if (result?.opened === false) return;
+    watch(name);
+    notice('Выбери ' + view.bots.find(b => b.name === name).route.agent + ' и подтверди создание ' + name + ' в Orca.');
+  } catch { await copy(link,'Вставь ссылку в Bots → + → From a link…'); }
+}
+function addRole(row) {
+  const {name} = row;
+  watch(name);
+  $('addName').textContent = 'Добавить ' + name;
+  $('purpose').textContent = roles[name][1];
+  $('dialogNote').replaceChildren();
+  const host = $('how');
+  host.replaceChildren();
+  const card = add(host,'div','','box tint');
+  add(card,'strong',route(row));
+  add(card,'p','Bots → + → New bot. Выбери этот компьютер, клиент ' + row.route.agent + ' и имя ' + name + '. Описание оставь пустым.');
+  button(card,'Скопировать имя',() => copy(name,'Имя скопировано.'),'link');
+  if (view.windows && !view.warning) {
+    button(host,'Заполнить форму в Orca',() => {
+      $('add').close();
+      change(async () => {
+        await request('team.fill',{profile:view.profile,name});
+        watch(name);
+        notice('Проверь клиента и модель, затем нажми Create в Orca.');
+      });
+    },'primary wide');
+    add(host,'p','Для английского интерфейса Windows. Оставь окно Orca активным. Подтвердить создание нужно вручную.');
+  }
+  add(host,'h3','После создания');
+  add(host,'p','Дождись приветствия, вернись в панель и примени роль до первого сообщения. Список обновится автоматически.');
+  const more = add(host,'details','','extra');
+  add(more,'summary','Импорт из локальной папки');
+  add(more,'p','Создай нейтральное описание роли без истории, моделей и доступов. В Bots → + → Import from another app… выбери Another app… и укажи папку. Подтверди план импорта, затем примени роль здесь.');
+  const exportButton = button(more,'Подготовить папку',() => change(async () => {
+    const {folder} = await request('team.export',{profile:view.profile,name});
+    exportButton.hidden = true;
+    add(more,'p',folder);
+    button(more,'Скопировать путь',() => copy(folder,'Путь скопирован.'),'link');
+  }),'wide');
+  $('add').showModal();
+}
+$('close').onclick = () => $('add').close();
+
+const selected = () => all('#roles input:checked').map(b => ({name:b.name,id:b.value,replace:b.dataset.replace || null}));
+function buttonState() {
+  const count = selected().length;
+  $('apply').disabled = count === 0;
+  $('apply').textContent = count ? 'Применить роли (' + count + ')' : 'Выбери ботов';
+}
+function renderTeam(data, preserve = false) {
+  const previous = new Map(all('#roles input').map(box => [box.value,box]));
+  view = data;
+  profile = data.profile;
+  store.set('profile',profile);
+  for (const key of ['home','work']) $(key).setAttribute('aria-pressed',String(key === profile));
+  const {bots,warning,hasLocalBot} = data;
+  $('warning').textContent = warning ? warning + ' Сверь папки вручную. Среди них могут быть удалённые боты. Выбери модель в Orca.' : '';
+  const count = bots.filter(b => b.status === 'installed').length;
+  $('count').textContent = 'Настроено ' + count + ' из ' + bots.length;
+  const start = $('start');
+  start.replaceChildren();
+  if (!hasLocalBot || bots.some(b => b.status === 'ready')) {
+    const box = add(start,'div','','box tint');
+    add(box,'h3',!hasLocalBot ? 'Начни с любой роли' : 'Проверь выбранные роли');
+    add(box,'p',!hasLocalBot ? 'Для первой задачи рекомендуем TechLead. Добавить остальных можно позже.' :
+      'Применим SOUL.md, личные скиллы и маршруты исполнителей. Потом открой новый чат.');
+  }
+  $('roles').replaceChildren();
+  const links = storedLinks();
+  for (const b of bots) {
+    const [initials,job,dark,light] = roles[b.name];
+    const row = add($('roles'),'article','','role');
+    const line = add(row,'div','','line');
+    const tile = add(line,'div',initials,'tile');
+    tile.style.setProperty('--dark',dark);
+    tile.style.setProperty('--light',light);
+    const info = add(line,'div','','grow');
+    add(info,'strong',b.name);
+    add(info,'small',[b.route.model,b.route.effort].filter(Boolean).join(' · '));
+    if (b.status === 'missing') {
+      if (links[b.name]) button(line,'Add to Orca',() => openShare(b.name),'primary');
+      else button(line,'Добавить',() => addRole(b),b.name === 'TechLead' ? 'primary' : '');
+    } else if (b.id) {
+      const label = add(line,'label');
+      const status = {ready:'Применить',edited:'Заменить',installed:'Готово'};
+      add(label,'small',status[b.status],b.review ? 'warn' : b.status === 'installed' ? 'good' : '');
+      const box = add(label,'input');
+      box.type = 'checkbox';
+      box.name = b.name;
+      box.value = b.id;
+      box.dataset.replace = b.review || '';
+      box.dataset.status = b.status;
+      box.setAttribute('aria-label',status[b.status] + ' · ' + b.name);
+      const old = previous.get(b.id);
+      box.checked = preserve && old && old.dataset.status === b.status && old.dataset.replace === box.dataset.replace ?
+        old.checked : !warning && b.status === 'ready';
+    } else add(line,'small','Проверь','warn');
+    const details = add(row,'details');
+    add(details,'summary',b.skills.length + ' '+ (b.skills.length === 1 ? 'скилл' : b.skills.length < 5 ? 'скилла' : 'скиллов'));
+    add(details,'p',job);
+    add(details,'p',b.skills.join(' · '));
+    if (links[b.name] && b.status === 'missing') button(details,'Добавить вручную',() => addRole(b),'link');
+    if (b.issue) add(row,'p',b.issue,'warn');
+    if (b.folder) add(row,'p',b.folder);
+    if (b.review) add(row,'p','Выбор заменит изменённый SOUL.md с резервной копией.','warn');
+  }
+  $('modelsRow').hidden = !!warning;
+  $('install').hidden = !bots.some(b => b.id);
+  $('invite').hidden = !data.prompt || !hasLocalBot;
+  $('copy').textContent = 'Запросить остальных в чате (' + bots.filter(b => b.status === 'missing').length + ')';
+  buttonState();
+}
+$('roles').onchange = buttonState;
+$('apply').onclick = () => change(async () => {
+  const models = !view.warning && $('models').checked;
+  const results = await request('team.apply',{profile:view.profile,bots:selected(),manual:!!view.warning,models});
+  const failed = results.filter(r => !r.ok);
+  const done = results.filter(r => r.ok).map(r => r.name);
+  const lines = done.length ? ['Готово · ' + done.join(', ') + '. Открой новые чаты.'] : [];
+  for (const r of failed) lines.push(r.name + ' — ' + r.issue);
+  renderTeam(await request('team.status',{profile:view.profile}));
+  notice(lines.join('\n'),failed.length > 0);
+});
+$('copy').onclick = async () => {
+  watch('');
+  await copy(view.prompt,'Вставь запрос в личный чат любого локального бота.');
+};
+$('debate').onclick = () => {
+  const topic = $('topic').value.trim();
+  if (!topic) return $('topic').focus();
+  copy('Используй design-debate. Сравни альтернативы, собери независимые мнения доступных Architect, Reviewer и Research и верни одну рекомендацию с проверкой рисков. Тема — ' +
+    topic,'Вставь запрос в личный чат TechLead.');
+};
+
+function showCommon(data) {
+  const box = $('setupSkills');
+  box.replaceChildren();
+  const missing = data.filter(s => !s.optional && s.status === 'missing').length;
+  const blocked = data.some(s => !s.optional && s.status === 'blocked');
+  if (missing || blocked) button(box, missing ? 'Настроить общие скиллы (' + missing + ')' : 'Проверить общие скиллы',
+    () => switchTab('skills'),'wide');
+}
+
+const chosenSkills = () => all('#skills input:checked').map(node => node.value);
+function skillButton() {
+  const count = chosenSkills().length;
+  $('global').disabled = count === 0;
+  $('global').textContent = count ? 'Установить выбранные (' + count + ')' : 'Нет выбранных скиллов';
+}
+function renderSkills(data) {
+  $('core').replaceChildren();
+  $('extras').replaceChildren();
+  const found = s => ['custom','installed'].includes(s.status);
+  const core = data.filter(s => !s.optional);
+  $('skillCount').textContent = 'Есть ' + core.filter(found).length + ' из ' + core.length;
+  for (const s of data) {
+    const row = add($(s.optional ? 'extras' : 'core'),'article');
+    const line = add(row,'label','','between');
+    const title = add(line,'strong',s.name);
+    if (s.native) add(title,'small','Orca','tag');
+    if (s.status === 'missing') {
+      const field = add(line,'input');
+      field.type = 'checkbox';
+      field.checked = !s.optional;
+      field.value = s.name;
+    } else {
+      const status = {installed:'Есть',custom:'Своя версия',blocked:'Недоступен'};
+      add(line,'small',status[s.status],s.status === 'blocked' ? 'warn' : 'good');
+    }
+    add(row,'p',skills[s.name]);
+    if (s.issue) add(row,'p',s.issue,'warn');
+  }
+  skillButton();
+}
+$('skills').onchange = skillButton;
+$('global').onclick = () => change(async () => {
+  const names = chosenSkills();
+  const {skills, errors} = await request('skill.install',{names});
+  renderSkills(skills);
+  const count = skills.filter(s => names.includes(s.name) && s.status === 'installed').length;
+  notice(['Установлено и проверено — ' + count + ' из ' + names.length + '.', ...errors].join('\n'), errors.length > 0);
+});
+
+function renderMemory(data) {
+  const {mcp, pluginMcp, uvx, repos} = data;
+  const servers = $('servers');
+  servers.replaceChildren();
+  for (const [id,label] of [['projectmem','ProjectMem'],['context7','Context7']]) {
+    const line = add(servers,'article','','between wrap');
+    add(line,'strong',label);
+    const status = pluginMcp[id] ? 'WRK Team · ' + pluginMcp[id] :
+      mcp[id] ? 'Есть одноимённый MCP' : mcp[id] == null ? 'Нет данных' : 'Не найден';
+    add(line,'small',status,pluginMcp[id] ? 'good' : 'warn');
+  }
+  if (data.mcpError) add(servers,'p',data.mcpError,'warn');
+  if (Object.values(mcp).includes(false)) add(servers,'p','Проверь разрешения WRK Team в Settings → Plugins.','warn');
+  if (!uvx) add(servers,'p','ProjectMem нужен uvx. Установи uv и проверь PATH, затем перезапусти Orca.','warn');
+  const list = $('repos');
+  list.replaceChildren();
+  if (data.repoError) return add(list,'p',data.repoError,'warn');
+  if (!repos.length) add(list,'p','Добавь в Orca локальный Git-репозиторий и обнови список.','box');
+  for (const r of repos) {
+    const card = add(list,'article');
+    add(card,'strong',r.name);
+    add(card,'p',r.path);
+    if (r.status === 'initialized') add(card,'small','ProjectMem уже настроен','good');
+    if (r.issue) add(card,'p',r.issue,'warn');
+    if (r.status !== 'ready') continue;
+    let hooks;
+    if (r.canHooks) {
+      const label = add(card,'label','','note');
+      hooks = add(label,'input');
+      hooks.type = 'checkbox';
+      add(label,'span','Запускать ProjectMem при коммитах и слияниях');
+      add(card,'p','Добавит pre-commit, post-commit и post-merge.');
+    } else add(card,'p','Установка Git-хуков недоступна. Существующие настройки сохранятся.');
+    const init = button(card,'Подключить ProjectMem',() => change(async () => {
+      const result = await request('memory.init',{id:r.id,path:r.path,hooks:!!hooks?.checked});
+      init.disabled = true;
+      renderMemory(await request('memory.status'));
+      notice(r.name + ' · ProjectMem подключён' + (result.hooks ? ' с Git-хуками.' : '.'));
+    }),'wide');
+    init.disabled = !uvx;
+  }
+}
+
+function renderActivity(data) {
+  lastActivity = data;
+  const filters = $('filters'), items = $('items');
+  filters.replaceChildren();
+  items.replaceChildren();
+  $('partial').textContent = data.warning || '';
+  const groups = Object.keys(states).map(id => [id,data.items.filter(s => s.status === id)]);
+  for (const [id, group] of [['all',data.items], ...groups]) {
+    if (!group.length && id !== 'all' && id !== 'needs-you' && id !== activeFilter) continue;
+    const label = (id === 'all' ? 'Все' : states[id]) + ' · ' + group.length;
+    const filter = button(filters,label,() => { activeFilter = id; renderActivity(data); });
+    filter.setAttribute('aria-pressed',String(activeFilter === id));
+  }
+  for (const [id, group] of groups) {
+    if (activeFilter !== 'all' && activeFilter !== id) continue;
+    for (const item of group) {
+      const card = add(items,'article','',id === 'needs-you' ? 'box tint' : '');
+      const line = add(card,'div','','between wrap');
+      add(line,'small',item.owner + ' · #' + item.id);
+      const tag = add(line,'span',states[id],['needs-you','blocked'].includes(id) ? 'tag warn' : 'tag');
+      tag.title = item.rawStatus;
+      add(card,'h3',item.title);
+      if (item.detail) add(card,'p',item.detail,'question');
+      for (const w of item.workers) {
+        add(card,'p',[w.agent, w.title || w.id, w.state].filter(Boolean).join(' · '));
+      }
+    }
+  }
+  if (!items.childElementCount) add(items,'p',activeFilter === 'all' ? 'Пока нет доступных задач.' : 'В этой группе нет задач.','box');
+}
+
+refresh();
+setInterval(() => {
+  if (!document.hidden && current === 'team' && Date.now() < watchUntil) refresh(true);
+}, 5000);
+setInterval(() => {
+  if (!document.hidden && current === 'activity') refresh(true);
+}, 30000);
 </script>
 </body>
 </html>

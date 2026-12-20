@@ -12,7 +12,9 @@ Use one coordinator on a verified clean Git commit. Inspect active work first. D
 
 # Start from TechLead's local bot chat
 
-Write private UTF-8 JSON outside the repository. Replace the placeholders with an open Item number, exact local repo ID and full local commit SHA. Optional `run` selects a verified existing Run. Include relevant ProjectMem decisions and known failed attempts in the goal or task text. Worktrees can lack the primary checkout's local memory.
+Write private UTF-8 JSON outside the repository. Replace the placeholders with an open Item number, exact local repo ID and full local commit SHA. Optional `run` selects a verified existing Run.
+
+When ProjectMem is available and permitted, reuse the owner's verified session. Before dispatch run `precheck_file` or `precheck_files` for known writable files. Include relevant decisions, failed attempts and file checks in the goal or lane task, or state that memory is unavailable. For additional files handle checks yourself or explicitly allow read-only prechecks at the supplied verified absolute primary root. Never ask workers to initialize, call `start_session`, write memory or infer a project from their child worktree. Keep shared context identical for race candidates.
 
 ```json
 {"item":17,"repo":"id:REPO","base":"FULL_SHA","mode":"split","goal":"CSV export","checks":"Verify escaping and empty rows","lanes":[{"name":"api","role":"builder-medium","task":"Implement endpoint","paths":["server/export"]},{"name":"ui","role":"builder-medium","task":"Connect button","paths":["web/export"]}]}
@@ -24,4 +26,4 @@ Read all receipts and save the IDs on the Item. Follow `next` in each response. 
 
 # Accept the result
 
-Resume on worker events and use `skills/chase/SKILL.md`. Verify base, actual diff, tests and missing evidence for each lane. Split requires every slice. Race requires comparable measurements and keeps one verified winner. For read-only work consolidate the evidence. For code, assign one writer to integrate accepted changes sequentially on the agreed base and rerun checks. Request review of the final result. No automatic push or merge.
+Resume on worker events and use `skills/chase/SKILL.md`. Verify base, actual diff, tests and missing evidence for each lane. Split requires every slice. Race requires comparable measurements and keeps one verified winner. For read-only work consolidate the evidence. For code, assign one writer to integrate accepted changes sequentially on the agreed base and rerun checks. Request review of the final result. Only the owner records distinct attempts and a verified integrated fix. No automatic push or merge.
