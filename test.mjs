@@ -408,11 +408,11 @@ test('exit code zero can mean a worker may already be live or a receipt is incom
 });
 
 const packs = {
-  TechLead: ['onboard', 'decompose', 'swarm', 'chase', 'digest'],
+  TechLead: ['onboard', 'decompose', 'swarm', 'chase', 'digest', 'correct', 'reflect'],
   Product: ['grill-me', 'write-a-prd', 'prd-to-issues'],
   Research: ['deep-research'],
-  Reviewer: ['review-diff', 'code-review'],
-  Architect: ['architecture-review', 'write-adr'],
+  Reviewer: ['review-diff', 'code-review', 'blast-radius', 'interrogate', 'verify-this'],
+  Architect: ['architecture-review', 'write-adr', 'blast-radius'],
   Ops: ['ci-investigation', 'release-management'],
 };
 const localFile = (f, name, file) => path.join(path.dirname(f.files[name]), file);
@@ -426,18 +426,62 @@ test('every bot receives only its own referenced procedures and the preview show
     assert.doesNotMatch(f.lines.join('\n'), /mcp add|structural-search/);
     main([config.name, '--bots', '--apply'], f);
     assert.equal(fs.existsSync(path.join(f.home, '.agents')), false);
-    assert.equal(bots.flatMap(b => b.skills).length, config === home ? 13 : 15);
+    const names = bots.flatMap(b => b.skills);
+    assert.equal(new Set(names).size, config === home ? 18 : 20);
+    assert.deepEqual(names.filter((s, i) => names.indexOf(s) !== i), ['blast-radius']);
     for (const {name, files, skills, soul} of bots) {
       assert.deepEqual(skills, packs[name]);
       assert.ok(f.lines.some(line => line.startsWith(name + ' ') && line.endsWith(skills.join(', '))));
       const expected = [...skills].sort();
-      assert.deepEqual(fs.readdirSync(new URL('./bots/' + name + '/skills/', import.meta.url)).sort(), expected);
+      assert.deepEqual(fs.readdirSync(new URL('./bots/' + name + '/skills/', import.meta.url)).sort(),
+        expected.filter(skill => skill !== 'blast-radius'));
       assert.deepEqual(fs.readdirSync(localFile(f, name, 'skills')).sort(), expected);
       for (const [file, text] of Object.entries({...files, 'SOUL.md': soul})) {
         assert.equal(read(localFile(f, name, file)), text);
         assert.ok(!text.includes(fileURLToPath(new URL('.', import.meta.url))));
         for (const [ref] of text.matchAll(/skills\/[\w-]+\/SKILL\.md/g)) assert.ok(files[ref], name + ' missing ' + ref);
       }
+    }
+  }
+});
+
+test('impact analysis is installed as independent copies for Architect and Reviewer only', t => {
+  const f = fixture(t);
+  for (const {name} of team(home)) f.add(name);
+  main(['home', '--bots', '--apply'], f);
+  const source = read(new URL('./bots/shared/skills/blast-radius/SKILL.md', import.meta.url)).replaceAll('\r\n', '\n');
+  const target = name => localFile(f, name, 'skills/blast-radius/SKILL.md');
+  for (const name of Object.keys(f.files)) {
+    if (['Architect', 'Reviewer'].includes(name)) assert.equal(read(target(name)), source);
+    else assert.ok(!fs.existsSync(target(name)));
+  }
+  fs.appendFileSync(target('Architect'), 'local note');
+  assert.equal(read(target('Reviewer')), source);
+  f.calls.length = 0;
+  assert.throws(() => main(['home', '--apply'], f), /Preserving local skill file/);
+  assert.ok(f.calls.every(args => args[1] === 'list'));
+  assert.ok(read(target('Architect')).endsWith('local note'));
+});
+
+test('only review owners see the independent route, never Swarm or a duplicate primary model', () => {
+  for (const config of [home, work]) {
+    const key = 'reviewer-independent';
+    const role = config.roles[key];
+    const expected = '- ' + key + ' → --agent ' + role.agent + ' --model ' + role.model;
+    for (const bot of team(config)) {
+      assert.equal(bot.soul.includes(expected), ['TechLead', 'Reviewer'].includes(bot.name));
+      if (bot.name === 'TechLead') {
+        const routes = JSON.parse(bot.files['skills/swarm/scripts/routes.json']);
+        assert.ok(!(key in routes.roles));
+      }
+    }
+    const duplicate = profile(config.name, {profile: config.name, roles: {[key]: config.bots.Reviewer}});
+    for (const {soul} of team(duplicate)) assert.ok(!soul.includes('- ' + key + ' →'));
+    const oneOff = profile(config.name, {profile: config.name, roles: {
+      [key]: {agent: 'pi', model: 'local/alternate'},
+    }});
+    for (const {name, soul} of team(oneOff)) {
+      assert.equal(soul.includes('local/alternate'), ['TechLead', 'Reviewer'].includes(name));
     }
   }
 });

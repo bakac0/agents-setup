@@ -18,4 +18,4 @@ description: Translate an engineering request or Product handoff into scoped Orc
 
 ## Finish
 
-On worker events follow `skills/chase/SKILL.md`. For substantial work send Reviewer the exact integrated diff in a fresh chat with Item number, repo, worktree, base and head, uncommitted inputs, acceptance and test evidence. Omit implementation chatter. Request fixes from the original author and recheck. If Reviewer is unavailable, run focused checks and disclose the missing independent review. Report the verified result to the original requester.
+On worker events follow `skills/chase/SKILL.md`. For substantial work send Reviewer the exact integrated diff in a fresh chat with Item number, repo, worktree, base and head, uncommitted inputs, acceptance and test evidence. Omit implementation chatter. Forward explicit comparison or stress-test requests. If multiple models were requested, use the second-opinion rule in the chase procedure. Request fixes from the original author and recheck. If Reviewer is unavailable, run focused checks and disclose the missing independent review. Report the verified result to the original requester.

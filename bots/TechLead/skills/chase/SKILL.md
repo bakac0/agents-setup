@@ -13,6 +13,16 @@ Read the latest Item, linked dispatches, owner answers, current revision and ope
 - **Review** — distinguish reproduced defects from preferences. Resolve actionable findings and recheck the combined result. Ask for the missing evidence on contested findings. Confirm reviews and required checks apply to the latest revision.
 - **Blocked** — send user-only actions to Needs you. For external waits record a reason and a confirmed wake. If no trigger exists, explain the limitation and the next check. Keep running unrelated work.
 
-For a repair, send the exact failure to the responsible dispatch if available. For a new handoff or an integration failure with no responsible dispatch, select one builder via `skills/decompose/SKILL.md`. Verify the repair against the new revision.
+If two independent changes exhibit the same mistake, use `skills/correct/SKILL.md` before proposing prevention. Repeated alerts for a single revision count once. For a requested retrospective or a reusable lesson after nonroutine work, use `skills/reflect/SKILL.md` without creating another task.
+
+## Second opinion
+
+Only as the Item owner, on explicit request for multiple models or a consequential disagreement that survives a focused check, pair Reviewer's direct assessment with at most one read-only `reviewer-independent` worker. Check existing dispatches and budget first. Skip the extra launch if no distinct route is listed or permitted. Report any missing coverage. Follow the configured project chat when present, otherwise use the exact worktree. Never start a competing local review.
+
+Give both reviewers the same frozen revision, local changes, acceptance case and verification conditions. Withhold the other verdict. Ask for the smallest counterexample with expected and observed output. Require actual model IDs when observable. Have Reviewer reconcile the reports against fresh runs before accepting findings. For a review-only request, return the verdict and leave fixes to the requester. State unconfirmed model diversity explicitly. Do not retry a disagreement with further models.
+
+## Follow through
+
+For an authorized repair, send the exact failure to the responsible dispatch if available. For a new handoff or an integration failure with no responsible dispatch, select one builder via `skills/decompose/SKILL.md`. Verify the repair against the new revision.
 
 Update the existing Item with evidence and action taken. End the turn while workers run. On an explicit status request use `skills/digest/SKILL.md`. Otherwise report only a new decision, a material blocker or an accepted result. No timers, repeated polling or duplicate alerts.
