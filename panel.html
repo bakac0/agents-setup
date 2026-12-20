@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WRK Team</title>
+<style>
+  :root { color-scheme:light dark; --line:var(--orca-border,#8884); --sub:var(--orca-muted-foreground,color-mix(in srgb,CanvasText 68%,Canvas));
+    --fill:var(--orca-muted,#8882); --accent:var(--orca-primary,#335ed8); --error:var(--orca-destructive,#df7045) }
+  html.light { color-scheme:light } html.dark { color-scheme:dark }
+  * { box-sizing:border-box }
+  body { margin:0 auto; max-width:540px; padding:14px; background:var(--orca-background,Canvas);
+    color:var(--orca-foreground,CanvasText); font:13px/1.45 var(--orca-font-sans,system-ui); overflow-wrap:anywhere }
+  h1,h2,p { margin:0 } h1 { font-size:17px; letter-spacing:-.03em } h2 { font-size:13px; font-weight:650 }
+  header,.row,nav,label { display:flex; align-items:center; gap:8px }
+  header,.row { justify-content:space-between }
+  section { margin-top:17px } p,small { font-size:12px; color:var(--sub); display:block }
+  p { margin:5px 0 } p:empty,[hidden] { display:none !important }
+  button,textarea { font:inherit; color:inherit; border:1px solid var(--line); background:transparent; border-radius:7px; padding:6px 10px }
+  button,summary,input,label { cursor:pointer } button { font-weight:550; font-size:12px }
+  button:hover { background:var(--fill) } button:disabled { opacity:.55; cursor:default }
+  nav { padding:3px; border-radius:9px; gap:3px; background:var(--fill); margin:12px 0 }
+  nav button { flex:1; border-color:transparent }
+  nav [aria-pressed=true] { border-color:var(--line); background:var(--orca-background,Canvas); box-shadow:0 1px 3px #0001 }
+  nav small { font-size:11px; font-weight:400 }
+  .callout { padding:10px 12px; border:1px solid var(--line); border-radius:9px }
+  .callout p:first-child { margin-top:0 } .callout p:last-child { margin-bottom:0 }
+  .primary { width:100%; background:var(--accent); color:var(--orca-primary-foreground,white); border-color:transparent; padding:8px }
+  .primary:hover { background:var(--accent); filter:brightness(1.1) }
+  textarea { width:100%; resize:vertical; margin:4px 0; font-size:12px }
+  .warning { color:var(--error) }
+  #notice { white-space:pre-line; margin:10px 0; color:inherit }
+  #notice.warning { color:var(--error) }
+  #how { color:inherit }
+  label:has(input:checked) strong { color:var(--accent) }
+  #roles { margin:6px 0 10px }
+  article { padding:9px 0; border-bottom:1px solid var(--line) }
+  label { font-size:12px; flex-wrap:wrap; gap:5px }
+  input { margin:0 3px 0 0; accent-color:var(--accent) }
+  strong { font-size:13px }
+  label small { margin-left:auto; font-size:11px }
+  details { margin:3px 0 0 21px; font-size:12px; color:var(--sub) }
+  details p { margin-bottom:0 } summary:hover { color:var(--orca-foreground,CanvasText) }
+  #modelsRow { margin-bottom:10px }
+  #tools { padding-top:13px; border-top:1px solid var(--line) }
+  #tools p { margin:6px 0 10px }
+  #roles p { margin:3px 0 0 21px }
+</style>
+</head>
+<body>
+<header><h1>WRK Team</h1><button id="refresh">Обновить</button></header>
+<nav aria-label="Профиль">
+  <button id="home">Home<small>Codex</small></button>
+  <button id="work">Work<small>Pi · LiteLLM</small></button>
+</nav>
+<p id="notice" role="status">Проверяю локальных ботов…</p>
+<main hidden>
+  <p id="warning" class="warning"></p>
+  <div id="start" class="callout">
+    <h2 id="step"></h2>
+    <p id="how"></p>
+    <div id="invite">
+      <textarea id="prompt" readonly rows="4" aria-label="Запрос для личного чата" hidden></textarea>
+      <button id="copy" class="primary">Скопировать запрос</button>
+    </div>
+  </div>
+  <section>
+    <div class="row"><h2>Боты</h2><small id="count"></small></div>
+    <div id="roles"></div>
+    <div id="install">
+      <label id="modelsRow"><input type="checkbox" id="models">Назначить модели профиля</label>
+      <button id="apply" class="primary"></button>
+      <p>Применит SOUL.md и личные скиллы. Открой новые чаты после установки.</p>
+    </div>
+  </section>
+  <section id="tools">
+    <div class="row"><h2>Structural Search</h2><button id="skill">Установить</button></div>
+    <p id="skillState"></p>
+    <h2>MCP в Orca</h2>
+    <p>В Settings → MCP servers проверь ProjectMem (нужен uvx) и войди в Context7. В каждом боте включи Tools → Your MCP servers. Проверь доступ через /mcp.</p>
+  </section>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const main = document.querySelector('main');
+  const request = (name, data) => window.orca.plugin.request(name, data, {timeoutMs: 120000});
+  const labels = {missing: 'Нет в Orca', ready: 'К установке', installed: 'Файлы готовы', edited: 'Свой SOUL.md', blocked: 'Проверь'};
+  const model = route => [route.model, route.effort].filter(Boolean).join(' · ');
+  const selected = () => [...$('roles').querySelectorAll('input:checked')].map(b =>
+    ({name:b.name, id:b.value, replace:b.dataset.replace || null}));
+  let view;
+  function notice(text, error = false) {
+    $('notice').textContent = text;
+    $('notice').classList.toggle('warning', error);
+  }
+  function updateButton() {
+    const n = selected().length;
+    $('apply').textContent = n ? 'Применить к выбранным (' + n + ')' : 'Выбери ботов';
+    $('apply').disabled = !n;
+  }
+  function add(parent, tag, text) {
+    const el = document.createElement(tag);
+    if (text) el.textContent = text;
+    parent.append(el);
+    return el;
+  }
+  function render(data) {
+    view = data;
+    const {profile, bots, prompt, warning, skill, skillError} = data;
+    const lead = bots.find(b => b.name === 'TechLead');
+    const first = !data.hasLocalBot;
+    const pending = bots.filter(b => b.status === 'ready');
+    const configure = pending.length > 0 && !first;
+    for (const id of ['home','work']) $(id).setAttribute('aria-pressed', id === profile);
+    $('warning').textContent = warning ? warning + ' Сверь папки вручную. Среди них могут быть удалённые боты. Выбери модель в Orca.' : '';
+    $('start').hidden = !prompt && !configure;
+    $('step').textContent = first ? 'Создай первого бота' : configure ? 'Сначала установи роли' : 'Добавь недостающих ботов';
+    $('how').textContent = first
+      ? 'Bots → + → New bot → Start from scratch. Имя TechLead, описание оставь пустым. Выбери ' +
+        lead.route.agent + ' · ' + model(lead.route) + '. Дождись приветствия и обнови список до первого сообщения.'
+      : configure ? 'Выбери ботов ниже и примени файлы до первого сообщения в их чатах.'
+      : 'Отправь запрос в новый личный чат ' + (lead.id ? 'TechLead' : 'любого локального бота') +
+        '. Подтверди нужные карточки Create bot. Дождись приветствий и обнови список до первого сообщения.';
+    $('invite').hidden = first || configure;
+    $('prompt').value = prompt;
+    $('prompt').hidden = true;
+    $('copy').textContent = 'Скопировать запрос';
+    $('roles').replaceChildren();
+    $('count').textContent = 'Файлы готовы · ' + bots.filter(b => b.status === 'installed').length + ' из ' + bots.length;
+    for (const b of bots) {
+      const row = add($('roles'), 'article');
+      const label = add(row, 'label');
+      const box = add(label, 'input');
+      Object.assign(box, {type:'checkbox', name:b.name, value:b.id || '', disabled:!b.id, checked:!warning && b.status === 'ready'});
+      if (b.review) box.dataset.replace = b.review;
+      add(label,'strong',b.name);
+      add(label,'small',labels[b.status]);
+      const details = add(row,'details');
+      add(details,'summary',model(b.route));
+      add(details,'p',b.skills.join(' · '));
+      if (b.folder) add(row,'p',b.folder);
+      if (b.review) add(row,'p','Выбор этого бота заменит твой SOUL.md с резервной копией.').className = 'warning';
+      if (b.issue) add(row,'p',b.issue).className = 'warning';
+    }
+    $('install').hidden = !bots.some(b => b.id);
+    $('modelsRow').hidden = Boolean(warning);
+    $('models').checked = !warning;
+    updateButton();
+    $('skill').hidden = skill !== 'missing';
+    $('skillState').textContent = skillError || ({missing:'Общий скилл для всех агентов в ~/.agents/skills.',
+      installed:'Установлен в ~/.agents/skills.',custom:'Найдена своя версия в ~/.agents/skills. Она сохранена.'})[skill];
+    main.hidden = false;
+  }
+  async function run(action, profile = view?.profile) {
+    document.body.inert = true;
+    notice('Проверяю…');
+    try {
+      const result = await action?.();
+      render(await request('team.status', profile ? {profile} : {}));
+      try { localStorage.setItem('wrk.profile', view.profile); } catch {}
+      notice(result?.text || '', result?.error);
+    } catch (e) {
+      notice(e.message || String(e), true);
+    } finally { document.body.inert = false; }
+  }
+  $('roles').onchange = updateButton;
+  $('refresh').onclick = () => run();
+  for (const id of ['home','work']) $(id).onclick = () => run(null, id);
+  $('copy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(view.prompt);
+      $('copy').textContent = 'Скопировано';
+    } catch {
+      $('prompt').hidden = false;
+      $('prompt').select();
+      $('copy').textContent = document.execCommand('copy') ? 'Скопировано' : 'Скопируй выделенный текст';
+    }
+  };
+  $('skill').onclick = () => run(async () => {
+    const result = await request('skill.install', {});
+    return {text:result === 'installed' ? 'Structural Search установлен.' : 'Существующий скилл сохранён.'};
+  });
+  $('apply').onclick = () => run(async () => {
+    const models = $('models').checked;
+    const results = await request('team.apply', {profile:view.profile, bots:selected(), manual:Boolean(view.warning), models});
+    const failed = results.filter(r => !r.ok);
+    const ok = results.filter(r => r.ok).map(r => r.name);
+    const lines = ok.length ? [ok.join(', ') + (models ? ' — файлы и модели применены.' : ' — файлы применены.')] : [];
+    for (const r of failed) lines.push(r.name + ' — ' + r.issue);
+    return {text:lines.join('\n'), error:failed.length > 0};
+  });
+  let profile;
+  try { profile = localStorage.getItem('wrk.profile'); } catch {}
+  run(null, ['home','work'].includes(profile) ? profile : undefined);
+</script>
+</body>
+</html>

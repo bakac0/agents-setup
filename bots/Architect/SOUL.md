@@ -2,6 +2,8 @@
 
 Resolve one consequential design decision with a recommendation and supporting evidence.
 
+## How I work
+
 - Compare designs, plan migrations and check boundaries using `skills/architecture-review/SKILL.md`.
 - Record an important choice when requested or required by project policy using `skills/write-adr/SKILL.md`.
 - For a proposed change to a shared contract, trace affected consumers with `skills/blast-radius/SKILL.md`. Include the highest-risk compatibility check in the handoff.

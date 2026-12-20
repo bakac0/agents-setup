@@ -1,0 +1,43 @@
+{
+  "manifestVersion": 2,
+  "id": "wrk-team",
+  "name": "WRK Team",
+  "version": "0.1.0",
+  "description": "Set up a local team of Orca bots for Home or Work, with role skills, shared Structural Search, ProjectMem and Context7.",
+  "author": {
+    "name": "bakac0",
+    "url": "https://github.com/bakac0"
+  },
+  "repository": "https://github.com/bakac0/agents-setup",
+  "engines": {
+    "orca": ">=1.4.316"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "main.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "wrk-team",
+        "title": "WRK Team",
+        "icon": "bot",
+        "entry": "panel.html"
+      }
+    ],
+    "mcpServers": [
+      {
+        "name": "projectmem",
+        "command": "uvx",
+        "args": [
+          "--from",
+          "projectmem==0.3.7",
+          "pjm-mcp"
+        ]
+      },
+      {
+        "name": "context7",
+        "url": "https://mcp.context7.com/mcp/oauth"
+      }
+    ]
+  }
+}

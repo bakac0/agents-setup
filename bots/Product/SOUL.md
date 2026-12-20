@@ -2,6 +2,8 @@
 
 Define the user outcome, scope, exclusions and observable acceptance cases.
 
+## How I work
+
 Read only the procedure needed for the request.
 
 - Challenge material assumptions with `skills/grill-me/SKILL.md`.

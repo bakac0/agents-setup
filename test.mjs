@@ -6,7 +6,7 @@ import {test} from 'node:test';
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {main} from './setup.mjs';
+import activate, {handlers, stateRoot} from './main.mjs';
 import {profile, team} from './lib/team.mjs';
 import {prepare, launch, resolveCli} from './bots/TechLead/skills/swarm/scripts/swarm.mjs';
 
@@ -28,6 +28,7 @@ test('profiles isolate teams and expose only the assigned worker routes', () => 
     for (const {name, purpose, route, soul} of bots) {
       assert.equal(route.agent, config === work ? 'pi' : 'codex');
       assert.ok(purpose.length < 200 && soul.startsWith('# ' + name + '\n\n' + purpose));
+      assert.match(soul, /^## How I work$/m);
       assert.match(soul, /--status needs-you/);
       assert.match(soul, /No native subagents/);
       assert.match(soul, /current_project\(project=<absolute root>\)/);
@@ -58,16 +59,7 @@ test('local overrides cannot leak project chats or silently inherit another mode
 
 function fixture(t, config = home) {
   const root = temp(t);
-  if (config === work) {
-    const old = process.env.PI_CODING_AGENT_DIR;
-    process.env.PI_CODING_AGENT_DIR = root;
-    t.after(() => {
-      if (old === undefined) delete process.env.PI_CODING_AGENT_DIR;
-      else process.env.PI_CODING_AGENT_DIR = old;
-    });
-  }
-  const calls = [], lines = [], bots = [];
-  const files = {};
+  const calls = [], bots = [], files = {};
   const add = (name, initial = '# ' + name) => {
     const record = {name, id: 'bot-' + name, agent: config.bots[name].agent};
     bots.push(record);
@@ -78,236 +70,194 @@ function fixture(t, config = home) {
     files[name] = path.join(dir, 'SOUL.md');
     fs.writeFileSync(files[name], initial);
   };
-  return {home: root, files, add, calls, lines, bots, log: line => lines.push(line),
-    exec: () => assert.fail('Unexpected tool installation'),
-    call(args) {
-      calls.push(args);
-      if (args[1] === 'list') return {bots};
-      if (args[1] === 'create') return {offered: true};
-      if (args[1] === 'set') return {bot: bots.find(b => b.id === field(args, 'bot'))};
-      assert.fail('Unexpected CLI call');
-    }};
+  const host = {home: root, root: path.join(root, '.orca'), call(args) {
+    calls.push(args);
+    assert.equal(args[0], 'bot');
+    if (args[1] === 'list') return {bots};
+    assert.equal(args[1], 'set');
+    const bot = bots.find(b => b.id === field(args, 'bot'));
+    const {agent, model, effort} = config.bots[bot.name];
+    assert.equal(field(args, 'agent'), agent);
+    assert.equal(field(args, 'model'), model);
+    assert.equal(field(args, 'effort'), effort || 'default');
+    return {bot: {...bot, launch: {model, options: {effort}}}};
+  }};
+  const status = (profile = config.name) => handlers(host)['team.status']({profile});
+  const apply = (overrides = {}) => handlers(host)['team.apply']({
+    profile: config.name, manual: false, models: true,
+    bots: bots.filter(b => !b.server).map(({name, id}) => ({name, id})), ...overrides,
+  });
+  return {home:root, files, add, calls, bots, host, status, apply};
 }
 
-test('preview and invalid combinations make no calls or writes', t => {
+test('manifest entries run without a build, MCP declarations belong to the plugin', () => {
+  const manifest = JSON.parse(read(new URL('./orca-plugin.json', import.meta.url)));
+  assert.equal(manifest.main, 'main.mjs');
+  assert.equal(manifest.execution, 'trusted-worker');
+  assert.deepEqual(manifest.contributes.mcpServers, [
+    {name:'projectmem', command:'uvx', args:['--from', 'projectmem==0.3.7', 'pjm-mcp']},
+    {name:'context7', url:'https://mcp.context7.com/mcp/oauth'},
+  ]);
+  const handlers = {};
+  activate({panels: {handle(key, fn) { handlers[key] = fn; }}});
+  const panel = read(new URL(manifest.contributes.panels[0].entry, import.meta.url));
+  const names = [...panel.matchAll(/request\('([a-z.]+)'/g)].map(m => m[1]);
+  assert.deepEqual(Object.keys(handlers).sort(), names.sort());
+  assert.doesNotThrow(() => new Function(panel.split('<script>')[1].split('</script>')[0]));
+});
+
+test('clean profiles only read the roster, and all panel responses are JSON values', async t => {
   const f = fixture(t);
-  main(['home'], f);
-  assert.deepEqual(JSON.parse(f.lines.at(-1)).slice(-2), ['home', '--offer']);
-  for (const flags of [['--offer', '--apply'], ['--adopt', 'x'], ['--apply', '--apply'],
-    ['--offer', '--skill'], ['--offer', '--globals'], ['--offer', '--bots'], ['--offer', '--projectmem'],
-    ['--serena', '--adopt', 'TechLead'], ['--globals', '--adopt', 'TechLead'], ['--bots', '--adopt', 'TechLead'],
-    ['--globals', '--bots'], ['--globals', '--globals'], ['--bots', '--bots'], ['--projectmem', '--projectmem']]) {
-    assert.throws(() => main(['home', ...flags], f));
+  for (const profile of ['home','work']) {
+    const view = await f.status(profile);
+    assert.deepEqual(JSON.parse(JSON.stringify(view)), view);
+    assert.ok(view.bots.every(b => b.status === 'missing'));
+    assert.equal(view.hasLocalBot, false);
+    assert.equal(view.skill, 'missing');
   }
-  for (const mode of ['--bots', '--globals']) {
-    for (const flag of ['--skill', '--serena', '--context7', '--projectmem']) {
-      assert.throws(() => main(['home', mode, flag], f));
-    }
-  }
-  assert.deepEqual(f.calls, []);
+  await assert.rejects(() => f.status('../work'), /Select/);
+  assert.ok(f.calls.every(args => args[1] === 'list'));
   assert.deepEqual(fs.readdirSync(f.home), []);
 });
 
-test('offer only missing local teammates with selected model, then apply to accepted cards', t => {
+test('offers only missing local teammates, preserves memory and safely re-applies', async t => {
   const f = fixture(t, work);
-  f.add('TechLead');
-  f.bots.push({server: 'other', name: 'Research'});
-  main(['work', '--offer'], f);
-  const offers = f.calls.slice(1);
-  assert.equal(offers.length, 5);
-  for (const args of offers) {
-    const name = field(args, 'name');
-    assert.deepEqual(args.slice(0, 3), ['bot', 'create', '--offer']);
-    assert.equal(field(args, 'model'), work.bots[name].model);
-    f.add(name, '# ' + name + '\n\n' + field(args, 'purpose') + '\n\n## Never\n\n' +
+  f.add('TechLead', '# TechLead\n\nDescribe TechLead here: what it is for, how it talks, and what it must never do.\n');
+  f.bots.push({server:'other', name:'Research'});
+  const view = await f.status();
+  assert.equal(view.bots[0].status, 'ready');
+  assert.deepEqual(JSON.parse(JSON.stringify(view)), view);
+  assert.ok(!view.prompt.includes('--name TechLead'));
+  assert.equal(view.prompt.match(/create --offer/g).length, 5);
+  for (const {name, purpose, route} of team(work).slice(1)) {
+    assert.ok(view.prompt.includes('--name ' + name + ' --purpose "' + purpose + '" --agent pi --model ' + route.model));
+    f.add(name, '# ' + name + '\n\n' + purpose + '\n\n## Never\n\n' +
       '- Change anything (comments, labels, pull requests, posts anywhere but here) until my owner says I can. I start by reading and reporting only.\n');
   }
-  f.calls.length = 0;
-  main(['work', '--offer'], f);
-  assert.equal(f.calls.length, 1);
-  main(['work', '--bots', '--apply'], f);
+  assert.equal((await f.status()).prompt, '');
+  assert.ok((await f.apply()).every(r => r.ok));
   assert.equal(f.calls.filter(args => args[1] === 'set').length, 6);
   for (const {name, soul} of team(work)) {
     assert.equal(read(f.files[name]), soul);
-    assert.equal(read(path.join(path.dirname(f.files[name]), 'MEMORY.md')), 'private');
+    assert.equal(read(localFile(f, name, 'MEMORY.md')), 'private');
   }
   const backups = path.join(f.home, '.orca', 'agents-setup-orca');
   const originals = fs.readdirSync(backups);
   assert.equal(originals.filter(p => p.endsWith('.bak')).length, 6);
-  main(['work', '--bots', '--apply'], f);
+  assert.ok((await f.status()).bots.every(b => b.status === 'installed'));
+  await f.apply({models:false});
   assert.deepEqual(fs.readdirSync(backups), originals);
+  assert.equal(f.calls.filter(args => args[1] === 'set').length, 6);
   assert.ok(!fs.existsSync(path.join(f.home, '.agents')));
 });
 
-test('preflight rejects edited files, duplicate names and the wrong profile before writes', t => {
+test('roster, selection, identity, client and local file changes are checked before writes', async t => {
   const f = fixture(t);
   f.add('TechLead');
   f.add('Product', 'custom');
-  const apply = () => main(['home', '--apply'], f);
-  assert.throws(apply, /--adopt Product/);
-  assert.throws(() => main(['work', '--apply'], f), /agent/);
-  f.bots.push({...f.bots[0], name: 'techlead'});
-  assert.throws(apply, /Ambiguous/);
-  assert.ok(f.calls.every(args => args[1] === 'list'));
-  assert.equal(read(f.files.TechLead), '# TechLead');
-  assert.equal(read(f.files.Product), 'custom');
-  assert.ok(!fs.existsSync(path.join(f.home, '.agents')));
-  assert.ok(!fs.existsSync(path.join(f.home, '.orca', 'agents-setup-orca')));
+  const blocked = async () => assert.rejects(() => f.apply(), /изменился/);
+  await blocked();
+  assert.ok((await f.status('work')).bots.slice(0,2).every(b => b.status === 'blocked'));
+  fs.writeFileSync(f.files.Product, '# Product');
+  f.bots.push({...f.bots[0], name:'techlead'});
+  await blocked();
   f.bots.pop();
-  main(['home', '--apply', '--adopt', 'Product'], f);
-  assert.equal(read(f.files.TechLead), '# TechLead');
-  assert.ok(!fs.existsSync(path.join(f.home, '.agents')));
-  const backups = path.join(f.home, '.orca', 'agents-setup-orca');
-  assert.equal(read(path.join(backups, fs.readdirSync(backups).find(p => p.endsWith('.bak')))), 'custom');
-  fs.appendFileSync(f.files.Product, 'manual edit');
-  assert.throws(apply, /--adopt Product/);
-});
-
-test('an incorrect local identity or linked SOUL cannot be overwritten', t => {
-  const f = fixture(t);
-  f.add('TechLead');
+  await assert.rejects(() => f.apply({bots:[{id:'wrong',name:'TechLead'}]}), /изменился/);
   f.bots[0].id = 'wrong';
-  assert.throws(() => main(['home', '--apply'], f), /exactly one/);
+  await blocked();
   f.bots[0].id = 'bot-TechLead';
   fs.linkSync(f.files.TechLead, path.join(f.home, 'second'));
-  assert.throws(() => main(['home', '--apply', '--adopt', 'TechLead'], f), /regular file/);
-});
-
-for (const [config, client] of [[home, 'codex'], [work, 'pi']]) {
-  const probe = client === 'codex' ? ['codex', 'mcp', 'list', '--json'] : ['pi', '--help'];
-  const projectmem = [client, 'mcp', 'add', 'projectmem', '--', 'uvx', '--from', 'projectmem==0.3.7', 'pjm-mcp'];
-  const context7 = [client, 'mcp', 'add', 'context7', '--url', 'https://mcp.context7.com/mcp/oauth'];
-  const uvx = ['uvx', '--version'];
-
-  for (const globalsOnly of [false, true]) {
-    const args = globalsOnly ? [config.name, '--globals'] : [config.name];
-    test(args.join(' ') + ' previews offline and applies only the expected bots and globals', t => {
-      const f = fixture(t, config);
-      main(args, f);
-      const preview = f.lines.join('\n');
-      assert.equal(preview.includes('TechLead'), !globalsOnly);
-      for (const cmd of [projectmem, context7]) assert.ok(preview.includes(cmd.join(' ')));
-      assert.match(preview, /structural-search/);
-      assert.doesNotMatch(preview, /mcp add serena/);
-      assert.deepEqual(f.calls, []);
-      assert.deepEqual(fs.readdirSync(f.home), []);
-
-      const commands = [];
-      f.exec = argv => {
-        commands.push(argv);
-        return client === 'codex' ? '[]' : '--no-mcp';
-      };
-      if (!globalsOnly) f.add('TechLead');
-      main([...args, '--apply'], f);
-      assert.deepEqual(commands.slice(0, 2), [probe, uvx]);
-      assert.deepEqual(new Set(commands.slice(2)), new Set([projectmem, context7]));
-      const parent = path.join(f.home, '.agents', 'skills');
-      assert.deepEqual(fs.readdirSync(parent), ['structural-search']);
-      assert.equal(read(path.join(parent, 'structural-search', 'SKILL.md')),
-        read(new URL('./skills/structural-search/SKILL.md', import.meta.url)));
-      assert.ok(!fs.existsSync(path.join(f.home, '.projectmem')));
-      if (globalsOnly) {
-        assert.deepEqual(f.calls, []);
-        assert.ok(!fs.existsSync(path.join(f.home, '.orca')));
-      } else {
-        assert.deepEqual(f.calls.map(cmd => cmd[1]), ['list', 'set']);
-        assert.equal(field(f.calls[1], 'model'), config.bots.TechLead.model);
-        assert.equal(read(f.files.TechLead), team(config)[0].soul);
-        assert.ok(fs.existsSync(localFile(f, 'TechLead', 'skills/swarm/SKILL.md')));
-      }
-    });
-  }
-
-  test(client + ' preserves active and disabled ProjectMem registrations without probing uvx', t => {
-    const f = fixture(t, config);
-    const file = path.join(f.home, 'mcp.json');
-    for (const enabled of [false, true]) {
-      const commands = [];
-      const servers = {projectmem: {enabled, command: 'private-value'}};
-      if (enabled) servers.context7 = {url: 'https://example.org'};
-      const settings = JSON.stringify({mcpServers: servers});
-      if (client === 'pi') fs.writeFileSync(file, settings);
-      f.exec = argv => {
-        commands.push(argv);
-        return client === 'codex' ? JSON.stringify(Object.keys(servers).map(name => ({name, ...servers[name]}))) : '--no-mcp';
-      };
-      main([config.name, '--globals', '--apply'], f);
-      assert.deepEqual(commands, enabled ? [probe] : [probe, context7]);
-      if (client === 'pi') assert.equal(read(file), settings);
-    }
-    assert.deepEqual(f.calls, []);
-    assert.doesNotMatch(f.lines.join('\n'), /private-value/);
-  });
-}
-
-test('missing uvx aborts a full apply before registering servers or changing bots or skills', t => {
-  const f = fixture(t);
-  f.add('TechLead');
-  const commands = [];
-  f.exec = argv => {
-    commands.push(argv);
-    if (argv[0] === 'uvx') throw Error('uvx unavailable');
-    return '[]';
-  };
-  assert.throws(() => main(['home', '--apply'], f), /uvx/);
-  assert.deepEqual(commands, [['codex', 'mcp', 'list', '--json'], ['uvx', '--version']]);
-  assert.deepEqual(f.calls, [['bot', 'list']]);
+  await blocked();
+  assert.ok(f.calls.every(args => args[1] === 'list'));
   assert.equal(read(f.files.TechLead), '# TechLead');
-  assert.ok(!fs.existsSync(localFile(f, 'TechLead', 'skills')));
-  assert.ok(!fs.existsSync(path.join(f.home, '.agents')));
   assert.ok(!fs.existsSync(path.join(f.home, '.orca', 'agents-setup-orca')));
 });
 
-test('--projectmem requires uvx only on apply and registers no other tools', t => {
+test('replacing a custom SOUL requires an explicit selection of its current version and keeps a backup', async t => {
   const f = fixture(t);
-  const args = ['home', '--projectmem'];
-  main(args, f);
-  assert.match(f.lines.join('\n'), /mcp add projectmem/);
-  assert.doesNotMatch(f.lines.join('\n'), /TechLead|context7|serena|structural-search/);
-  const commands = [];
-  f.exec = argv => { commands.push(argv); return '[]'; };
-  main([...args, '--apply'], f);
-  assert.deepEqual(commands, [['codex', 'mcp', 'list', '--json'], ['uvx', '--version'],
-    ['codex', 'mcp', 'add', 'projectmem', '--', 'uvx', '--from', 'projectmem==0.3.7', 'pjm-mcp']]);
-  assert.deepEqual(f.calls, []);
-  assert.deepEqual(fs.readdirSync(f.home), []);
-});
-
-test('tool flags skip bots, preserve configured servers and never overwrite skills', t => {
-  const f = fixture(t);
-  const args = ['home', '--skill', '--serena', '--context7'];
-  main(args, f);
-  assert.deepEqual(fs.readdirSync(f.home), []);
-  const commands = [];
-  f.exec = argv => {
-    commands.push(argv);
-    if (argv[2] === 'list') return '[{"name":"context7","enabled":false}]';
+  f.add('TechLead','first draft');
+  const readChoice = async () => {
+    const {name,id,status,review} = (await f.status()).bots[0];
+    assert.equal(status,'edited');
+    return {name,id,replace:review};
   };
-  main([...args, '--apply'], f);
-  assert.equal(commands.length, 3);
-  assert.deepEqual(commands.at(-1).slice(0, 4), ['codex', 'mcp', 'add', 'serena']);
-  const parent = path.join(f.home, '.agents', 'skills');
-  assert.deepEqual(fs.readdirSync(parent), ['structural-search']);
-  const file = path.join(parent, 'structural-search', 'SKILL.md');
-  assert.match(read(file), /name: structural-search/);
-  fs.writeFileSync(file, 'edited');
-  main(['work', '--skill', '--apply'], f);
-  assert.equal(read(file), 'edited');
-  assert.deepEqual(f.calls, []);
+  const stale = await readChoice();
+  fs.writeFileSync(f.files.TechLead,'owner edit');
+  await assert.rejects(() => f.apply({bots:[stale]}),/изменился/);
+  assert.equal(read(f.files.TechLead),'owner edit');
+  const bots = [await readChoice()];
+  assert.ok((await f.apply({bots}))[0].ok);
+  const state = path.join(f.home,'.orca','agents-setup-orca');
+  assert.equal(read(path.join(state,fs.readdirSync(state).find(p => p.endsWith('.bak')))), 'owner edit');
+  assert.equal(read(f.files.TechLead),team(home)[0].soul);
 });
 
-test('work tools preserve user MCP settings without starting every server', t => {
-  const f = fixture(t, work);
-  const file = path.join(f.home, 'mcp.json');
-  fs.writeFileSync(file, '{"mcpServers":{"serena":{"command":"private-value"}}}');
-  const calls = [];
-  f.exec = argv => { calls.push(argv); return '--no-mcp'; };
-  const args = ['work', '--serena', '--context7', '--apply'];
-  main(args, f);
-  assert.deepEqual(calls, [['pi', '--help'], ['pi', 'mcp', 'add', 'context7', '--url', 'https://mcp.context7.com/mcp/oauth']]);
-  assert.doesNotMatch(f.lines.join('\n'), /private-value/);
-  fs.writeFileSync(file, '{}');
-  assert.throws(() => main(args, f), /mcpServers/);
+test('an orphan is ignored, a CLI outage requires manual selection and never sets models', async t => {
+  const f = fixture(t);
+  f.add('TechLead');
+  const [record] = f.bots.splice(0);
+  assert.equal((await f.status()).bots[0].status, 'missing');
+  const bots = [{name:record.name, id:record.id}];
+  await assert.rejects(() => f.apply({bots}), /изменился/);
+  f.host.call = args => { assert.equal(args[1], 'list'); throw Error('ENOENT'); };
+  const view = await f.status();
+  assert.ok(view.warning);
+  assert.ok(view.bots[0].folder.endsWith('TechLead-2'));
+  assert.deepEqual(JSON.parse(JSON.stringify(view)), view);
+  for (const flag of [{manual:false, models:false}, {manual:true,models:true}]) {
+    await assert.rejects(() => f.apply({bots, ...flag}), /изменился/);
+  }
+  assert.equal(read(f.files.TechLead), '# TechLead');
+  assert.deepEqual(await f.apply({bots, manual:true, models:false}), [{name:'TechLead', ok:true}]);
+});
+
+test('model failures are visible per bot, do not change its files or prevent an explicit files-only retry', async t => {
+  const f = fixture(t);
+  f.add('TechLead');
+  f.add('Product');
+  const call = f.host.call;
+  f.host.call = args => args[1] === 'set' && args.includes('bot-TechLead') ? {bot:{id:'wrong'}} : call(args);
+  const results = await f.apply();
+  assert.deepEqual(results.map(r => r.ok), [false,true]);
+  assert.equal(read(f.files.TechLead), '# TechLead');
+  assert.equal(read(f.files.Product), team(home)[1].soul);
+  await f.apply({models:false, bots:[{id:'bot-TechLead',name:'TechLead'}]});
+  assert.equal(read(f.files.TechLead), team(home)[0].soul);
+});
+
+test('global installation needs no CLI, touches only ~/.agents/skills and preserves edits and links', t => {
+  const f = fixture(t);
+  const install = handlers(f.host)['skill.install'];
+  const file = path.join(f.home, '.agents','skills','structural-search','SKILL.md');
+  assert.equal(install(), 'installed');
+  assert.equal(install(), 'installed');
+  assert.deepEqual(fs.readdirSync(f.home), ['.agents']);
+  assert.deepEqual(fs.readdirSync(path.dirname(path.dirname(file))), ['structural-search']);
+  assert.equal(read(file), read(new URL('./skills/structural-search/SKILL.md',import.meta.url)));
+  fs.writeFileSync(file, 'mine');
+  assert.equal(install(), 'custom');
+  assert.equal(read(file), 'mine');
+  assert.deepEqual(f.calls, []);
+  const outside = temp(t);
+  fs.rmSync(path.join(f.home,'.agents'),{recursive:true});
+  fs.symlinkSync(outside, path.join(f.home,'.agents'), 'junction');
+  assert.throws(install, /real directory/);
+  assert.deepEqual(fs.readdirSync(outside), []);
+});
+
+test('Windows, Linux and macOS standard profiles and isolated profiles never cross', () => {
+  const user = 'C:\\Users\\Me';
+  assert.equal(stateRoot(user,{ORCA_USER_DATA_PATH:user+'\\AppData\\Roaming\\Orca'},'win32'),user+'\\.orca');
+  assert.equal(stateRoot('/home/a',{ORCA_USER_DATA_PATH:'/home/a/.config/orca-dev'},'linux'),'/home/a/.orca');
+  assert.equal(stateRoot('/Users/a',{ORCA_USER_DATA_PATH:'/Users/a/Library/Application Support/Orca'},'darwin'),'/Users/a/.orca');
+  assert.equal(stateRoot('/home/a',{ORCA_USER_DATA_PATH:'/test/orca'},'linux'),'/test/orca');
+});
+
+test('bundled CLI takes priority over PATH when launched as a plugin', () => {
+  for (const [platform, root, exe] of [['win32','D:\\My Tools\\resources','\\bin\\orca.exe'],
+    ['linux','/opt/Orca/resources','/bin/orca-ide'],['darwin','/Applications/Orca.app/Contents/Resources','/bin/orca']]) {
+    assert.equal(resolveCli(platform,{ORCA_APP_RESOURCES_PATH:root},file => file === root + exe), root + exe);
+  }
 });
 
 const plan = () => ({
@@ -417,21 +367,20 @@ const packs = {
 };
 const localFile = (f, name, file) => path.join(path.dirname(f.files[name]), file);
 
-test('every bot receives only its own referenced procedures and the preview shows the same set', t => {
+test('every bot receives only its own referenced procedures and the preview shows the same set', async t => {
   for (const config of [home, work]) {
     const f = fixture(t, config);
     const bots = team(config);
     for (const {name} of bots) f.add(name);
-    main([config.name, '--bots'], f);
-    assert.doesNotMatch(f.lines.join('\n'), /mcp add|structural-search/);
-    main([config.name, '--bots', '--apply'], f);
+    const view = await f.status();
+    assert.ok((await f.apply()).every(r => r.ok));
     assert.equal(fs.existsSync(path.join(f.home, '.agents')), false);
     const names = bots.flatMap(b => b.skills);
     assert.equal(new Set(names).size, config === home ? 18 : 20);
     assert.deepEqual(names.filter((s, i) => names.indexOf(s) !== i), ['blast-radius']);
     for (const {name, files, skills, soul} of bots) {
       assert.deepEqual(skills, packs[name]);
-      assert.ok(f.lines.some(line => line.startsWith(name + ' ') && line.endsWith(skills.join(', '))));
+      assert.deepEqual(view.bots.find(b => b.name === name).skills, skills);
       const expected = [...skills].sort();
       assert.deepEqual(fs.readdirSync(new URL('./bots/' + name + '/skills/', import.meta.url)).sort(),
         expected.filter(skill => skill !== 'blast-radius'));
@@ -445,10 +394,10 @@ test('every bot receives only its own referenced procedures and the preview show
   }
 });
 
-test('impact analysis is installed as independent copies for Architect and Reviewer only', t => {
+test('impact analysis is installed as independent copies for Architect and Reviewer only', async t => {
   const f = fixture(t);
   for (const {name} of team(home)) f.add(name);
-  main(['home', '--bots', '--apply'], f);
+  await f.apply();
   const source = read(new URL('./bots/shared/skills/blast-radius/SKILL.md', import.meta.url)).replaceAll('\r\n', '\n');
   const target = name => localFile(f, name, 'skills/blast-radius/SKILL.md');
   for (const name of Object.keys(f.files)) {
@@ -458,7 +407,7 @@ test('impact analysis is installed as independent copies for Architect and Revie
   fs.appendFileSync(target('Architect'), 'local note');
   assert.equal(read(target('Reviewer')), source);
   f.calls.length = 0;
-  assert.throws(() => main(['home', '--apply'], f), /Preserving local skill file/);
+  await assert.rejects(() => f.apply(), /изменился/);
   assert.ok(f.calls.every(args => args[1] === 'list'));
   assert.ok(read(target('Architect')).endsWith('local note'));
 });
@@ -486,7 +435,7 @@ test('only review owners see the independent route, never Swarm or a duplicate p
   }
 });
 
-test('upgrades a managed pre-pack SOUL using its old receipt and keeps unrelated skills', t => {
+test('upgrades a managed pre-pack SOUL using its old receipt and keeps unrelated skills', async t => {
   const f = fixture(t);
   const old = 'Earlier managed instructions';
   f.add('TechLead', old);
@@ -499,50 +448,48 @@ test('upgrades a managed pre-pack SOUL using its old receipt and keeps unrelated
   const custom = localFile(f, 'TechLead', 'skills/private/SKILL.md');
   fs.mkdirSync(path.dirname(custom), {recursive: true});
   fs.writeFileSync(custom, 'private');
-  main(['home', '--bots', '--apply'], f);
+  await f.apply();
   assert.equal(read(custom), 'private');
   assert.equal(read(receipt), hash(team(home)[0].soul));
   assert.equal(read(path.join(state, fs.readdirSync(state).find(p => p.endsWith('.bak')))), old);
   assert.ok(fs.existsSync(localFile(f, 'TechLead', 'skills/swarm/scripts/routes.json')));
 });
 
-test('preserve both a pre-existing skill and later local edits even with --adopt', t => {
+test('preserve both a pre-existing skill and later local edits', async t => {
   const f = fixture(t);
   f.add('TechLead');
   f.add('Reviewer');
   const review = localFile(f, 'Reviewer', 'skills/review-diff/SKILL.md');
   fs.mkdirSync(path.dirname(review), {recursive: true});
   fs.writeFileSync(review, 'mine');
-  const apply = (...args) => main(['home', '--apply', ...args], f);
-  assert.throws(() => apply(), /Preserving local skill file/);
+  await assert.rejects(() => f.apply(), /изменился/);
   assert.equal(read(review), 'mine');
   assert.ok(!fs.existsSync(localFile(f, 'TechLead', 'skills')));
-  assert.ok(!fs.existsSync(path.join(f.home, '.agents')));
   assert.ok(f.calls.every(args => args[1] === 'list'));
   fs.unlinkSync(review);
-  apply('--bots');
+  await f.apply();
   f.calls.length = 0;
   fs.appendFileSync(review, 'manual edit');
-  assert.throws(() => apply('--adopt', 'Reviewer'), /Preserving local skill file/);
+  await assert.rejects(() => f.apply(), /изменился/);
   assert.ok(read(review).endsWith('manual edit'));
   assert.ok(f.calls.every(args => args[1] === 'list'));
 });
 
-test('reject a linked skills directory before modifying models or writing files', t => {
+test('reject a linked skills directory before modifying models or writing files', async t => {
   const f = fixture(t);
   f.add('Product');
   const outside = temp(t);
   fs.symlinkSync(outside, localFile(f, 'Product', 'skills'), 'junction');
-  assert.throws(() => main(['home', '--apply'], f), /real directory/);
+  await assert.rejects(() => f.apply(), /изменился/);
   assert.ok(f.calls.every(args => args[1] === 'list'));
   assert.deepEqual(fs.readdirSync(outside), []);
 });
 
-test('installed Swarm previews the documented example using only the local profile routes', t => {
+test('installed Swarm previews the documented example using only the local profile routes', async t => {
   for (const config of [home, work]) {
     const f = fixture(t, config);
     f.add('TechLead');
-    main([config.name, '--bots', '--apply'], f);
+    await f.apply();
     const dir = localFile(f, 'TechLead', 'skills/swarm');
     const stack = JSON.parse(read(path.join(dir, 'scripts', 'routes.json')));
     assert.equal(stack.profile, config.name);
@@ -592,10 +539,10 @@ test('missing Windows CLI gives recovery instructions and never uses an implicit
   assert.equal(resolveCli('linux', {ORCA_CLI_COMMAND: '/a b/cli'}), '/a b/cli');
 });
 
-test('setup and installed Swarm use a launcher in a path with spaces outside PATH', t => {
+test('installed Swarm uses a launcher in a path with spaces outside PATH', async t => {
   const f = fixture(t);
   f.add('TechLead');
-  main(['home', '--bots', '--apply'], f);
+  await f.apply();
   const bin = path.join(f.home, 'Programs', 'Orca', 'resources', 'bin');
   fs.mkdirSync(bin, {recursive: true});
   const exe = path.join(bin, 'orca.exe');
@@ -610,14 +557,7 @@ test('setup and installed Swarm use a launcher in a path with spaces outside PAT
   }
 
   // Node stands in for Orca. It reads the first CLI argument as a script file.
-  fs.writeFileSync(path.join(f.home, 'bot'), [
-    "if (process.argv[2] !== 'list') process.exit(2);",
-    "console.log(JSON.stringify({ok:true,result:{bots:[]}}));",
-  ].join('\n'));
-  const setup = fileURLToPath(new URL('./setup.mjs', import.meta.url));
   const run = args => spawnSync(process.execPath, args, {cwd: f.home, env, encoding: 'utf8', timeout: 30000});
-  const first = run([setup, 'home', '--bots', '--apply']);
-  assert.match(first.stderr, /Create the selected bots/);
 
   fs.writeFileSync(path.join(f.home, 'orchestration'), [
     "if (process.argv[2] !== 'worker-start') process.exit(2);",
