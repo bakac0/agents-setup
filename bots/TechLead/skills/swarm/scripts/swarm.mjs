@@ -57,7 +57,7 @@ export function resolveCli(platform = process.platform, env = process.env, exist
 export const builders = ['builder-simple', 'builder-medium', 'builder-hard'];
 
 export function launchArgs({agent, model, effort}) {
-  return ['--agent', agent, '--model', model, ...(effort ? ['--effort', effort] : [])];
+  return ['--agent', agent, ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])];
 }
 
 const execute = promisify(execFile);
