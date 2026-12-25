@@ -113,6 +113,7 @@ export function prepare(stack, plan) {
     const route = stack.roles[role];
     if (!route?.model || !route.agent) fail('Swarm requires explicit worker models');
     if (['opencode', 'opencode2'].includes(route.agent)) fail('This client requires an existing worktree for model selection');
+    const branchName = 'bot/' + role + '/' + name;
     const spec = [
       'Leaf worker. Never delegate, launch Orca workers or use native subagents.',
       'Read project instructions. No external actions, push, merge, or changes outside your worktree.',
@@ -125,14 +126,17 @@ export function prepare(stack, plan) {
       'Return findings, attempts, checks and gaps to the owner. Never change the Item.',
       'Check the initial HEAD equals ' + base + ' before working. Stop and report BLOCKED on mismatch.',
       writer ? 'Write only these paths: ' + JSON.stringify(paths) : 'Read-only. Leave all files unchanged.',
+      'Create branch: git checkout -b ' + branchName + '. After each meaningful change run:',
+      'git add <files> && git commit -m "<conventional message>" && git push origin ' + branchName,
+      'so progress is visible in Git. Do not push secrets or unrelated changes.',
       'Role: ' + role, 'Goal: ' + goal, 'Assignment: ' + task, 'Verification: ' + checks,
       ...(mode === 'race' ? ['Selection rubric: ' + rubric, 'Return comparable measurements and evidence.'] : []),
-      'Return PASS, ISSUES or BLOCKED with observed model if known, worktree, base and head SHA,',
+      'Return PASS, ISSUES or BLOCKED with observed model if known, worktree, branch ' + branchName + ', base and head SHA,',
       'changed and untracked paths, commands, actual outcomes and gaps. Keep the report concise.',
     ].join('\n');
     const args = ['orchestration', 'worker-start', '--environment', 'local', '--item', String(item),
-      ...(run ? ['--run', run] : []), '--repo', repo, '--worktree', 'new-child', '--base-branch', base,
-      '--task-title', name, ...launchArgs(route), '--json'];
+      ...(run ? ['--run', run] : []), '--repo', repo, '--worktree', 'new-child', '--branch', branchName,
+      '--base-branch', base, '--task-title', name, ...launchArgs(route), '--json'];
     return {name, args, spec};
   });
 }
